@@ -1,8 +1,9 @@
 import type { API, Intent, Label, Plan, Reply, Settings, Sharing, Snapshot, Target } from "../core/types"
 import { Issue, localIntent } from "../core/intent"
-import { canAdvance, maxSteps, splitCommands } from "../core/routine"
+import { canAdvance, maxSteps, splitCommands, stepKey, visibleChange, windowCommand } from "../core/routine"
 import { icon } from "./icons"
 import { bind, button, dialog, el, input, q, select, text, value } from "./dom"
+import { setupTalk } from "./talk"
 import { setupPreferences } from "./preferences"
 import { copy } from "./strings"
 
@@ -21,7 +22,8 @@ let plan:Plan|undefined
 let excluded = new Set<number>()
 let saved = false, note = "", showBoxes = false, running = false, revision = 0
 let demoLabels:Label[] = []
-type Routine = {goal:string,steps:string[],index:number,done:Intent["kind"][],auto:boolean,demo?:boolean}
+type Routine = {goal:string,steps:string[],index:number,done:Intent["kind"][],auto:boolean,demo?:boolean,
+  guide?:boolean,scope?:string,last?:string,report?:boolean}
 let routine:Routine|undefined
 let floating=false, live=false
 let recent:string[]=[]
@@ -30,6 +32,9 @@ let preferences=""
 let pace=1350
 let voiceId=0, listening=false, voiceDeadline=0, voiceTimer=0
 let spokenTarget:Label|undefined
+let selected:Target|undefined,previous:Target|undefined
+let switching:Routine|undefined
+let talk:ReturnType<typeof setupTalk>
 const isDemo = () => current===demoId
 const labels = () => isDemo()?demoLabels:frame?.labels??[]
 const provider = () => settings.providers.find(p=>p.id===settings.active)!
@@ -42,6 +47,7 @@ function errorMessage(err:unknown) {
   return t(code==="refresh"?"stale":code==="storage"?"storageError":copy[code]?code:"unknown")
 }
 function notice(title="",message="",error=false) {
+  el("resume").hidden=true
   const wrap=el("notice")
   wrap.hidden=!title
   el("privacySettings").hidden=true
@@ -80,30 +86,53 @@ function clearPlan(keepRoutine=false) {
   notice()
   draw()
 }
+function lockWork(on:boolean,steer=false) {
+  for (const part of document.querySelectorAll<HTMLElement>("header,.viewer,.assistant>.bar,.response,#modes,#mic,#voiceBar")) part.inert=on
+  el("composer").inert=on && !steer
+  document.body.classList.toggle("steering",on && steer)
+  if (on && steer) command.placeholder=t("steer")
+  else command.placeholder=placeholder()
+  fitBar()
+}
+
 function stop() {
+  const controlling=talk.active
+  talk.end()
+  if (controlling) frame=undefined
   endVoice()
   follow(false)
   revision++
   running=false
   el("busy").hidden=true
-  for(const part of document.querySelectorAll<HTMLElement>("main,header")) part.inert=false
-  void api.cancel(false)
+  lockWork(false)
+  void api.cancel(!frame)
   clearPlan()
   if (!isDemo() && !frame) renderSource()
   help()
   command.focus()
 }
-async function work<T>(name:string,fn:()=>Promise<Reply<T>>,done:(v:T)=>void) {
+// A user pause can resume with a fresh still. When the feed itself
+// disappears, discard its identity as well and require a new selection.
+function lostSource() {
+  current=""
+  selected=previous=frame=undefined
+  excluded.clear()
+  showBoxes=false
+  stop()
+  showError(new Issue("sourceLost"))
+}
+async function work<T>(name:string,fn:()=>Promise<Reply<T>>,done:(v:T)=>void,retryDraft="") {
   const id=++revision
   running=true
   el("busy").hidden=false
   q("#busy span").textContent=t(name)
-  for(const part of document.querySelectorAll<HTMLElement>("main,header")) part.inert=true
+  lockWork(true,name!=="waiting" && !isDemo() && !!current && !command.disabled)
   try {
     const result=await fn()
     if (revision===id) done(value(result))
   } catch (err) {
     if (revision!==id) return
+    if (retryDraft && !command.value) command.value=retryDraft
     clearPlan()
     if (!isDemo() && !frame) renderSource()
     help()
@@ -112,7 +141,7 @@ async function work<T>(name:string,fn:()=>Promise<Reply<T>>,done:(v:T)=>void) {
     if (revision===id) {
       running=false
       el("busy").hidden=true
-      for(const part of document.querySelectorAll<HTMLElement>("main,header")) part.inert=false
+      lockWork(false)
     }
   }
 }
@@ -141,7 +170,7 @@ function translate() {
 }
 
 function sourceTitle() {
-  const name=frame?.target.name
+  const name=frame?.target.name ?? (selected?.id===current ? selected.name:undefined)
   const short=floating && name?name.replace(/^(?:Google Chrome|Microsoft Edge|Safari|Firefox) — /u,""):name
   text("title",isDemo()?t("board"):short??t("choose"))
   button("source").title=name??t("choose")
@@ -149,28 +178,36 @@ function sourceTitle() {
 
 function renderSource() {
   const demo=isDemo()
+  const sharing=mode()
+  if (frame) selected=frame.target
   document.body.classList.toggle("demo",demo)
   el("live").hidden=!frame
+  el("talk").hidden=demo || !current || selected?.id!==current
+  button("talk").disabled=!settings.interrupt || !!excluded.size
   button("annotate").disabled=!demo && !frame
   const shot=el("shot") as HTMLImageElement
   el("trip").hidden=!demo
   shot.hidden=!frame
   el("preview").hidden=!demo && !frame
   el("empty").hidden=demo || !!frame
+  q("#empty p").textContent=t(current?"pausedPreview":"empty")
+  text("choose",t(current?"refresh":"choose"))
   if (frame) shot.src=imageURL(frame.image)
   else shot.removeAttribute("src")
   el("demoBadge").hidden=!demo
   sourceTitle()
   const modes=[new Option(t("local"),"local")]
-  if (!demo && frame) {
+  if (!demo && current) {
     modes.push(new Option(provider().name+" · "+t("text"),"text"))
     if (provider().vision) modes.push(new Option(provider().name+" · "+t("image"),"image"))
   }
   select("mode").replaceChildren(...modes)
-  select("mode").disabled=demo||!frame
+  if (!frame && current && modes.some(m=>m.value===sharing)) select("mode").value=sharing
+  select("mode").disabled=demo||!current
   button("labels").disabled=button("inspect").disabled=!demo&&!frame
   button("refresh").disabled=!current
-  command.disabled=button("send").disabled=button("mic").disabled=!demo&&!frame
+  command.disabled=button("send").disabled=!current
+  button("mic").disabled=!demo&&!frame
   renderTrip()
   help()
   draw()
@@ -280,17 +317,21 @@ function example(name:string,label:string,fn:()=>void) {
   item.onclick=fn
   el("examples").append(item)
 }
+function placeholder() {
+  return t(!frame && current && !isDemo()?"pausedInput":mode()==="local"?"placeholder":"ask")
+}
 function help() {
   const offline=mode()==="local"
   const demo=isDemo()
   const active=!!plan
   text("privacy",t(live?"following":offline?"private":"review"))
   text("hint",t(offline?"enter":"sendHint"))
-  command.placeholder=t(offline?"placeholder":"ask")
+  command.placeholder=placeholder()
   command.setAttribute("aria-label",command.placeholder)
   el("help").hidden=active&&!demo
-  text("helpTitle",t(active?"also":"ready"))
-  text("helpText",active?"":t(offline?"localHelp":"cloudHelp"))
+  const paused=!demo && current && !frame
+  text("helpTitle",t(paused?"pausedTitle":active?"also":"ready"))
+  text("helpText",active||paused?"":t(offline?"localHelp":"cloudHelp"))
   el("examples").replaceChildren()
   if (demo) {
     example("search",t("find")+"“"+(note||t("note"))+"”",()=>local(t("find")+"#2"))
@@ -321,10 +362,10 @@ function present(next:Plan,request:string) {
   const label="label" in next ? labels().find(b=>b.id===next.label)?.text : ""
   const gap=settings.language==="zh" && label && /^[a-z0-9#]/iu.test(label)?" ":""
   const headline=next.kind==="answer"?"":next.kind==="type"?t("type")+"“"+next.text+"”":
-    next.kind==="scroll"?t(next.direction):t(next.kind)+gap+(label||t("at"))
+    next.kind==="press"?t("press")+t("key"+next.key):next.kind==="scroll"?t(next.direction):t(next.kind)+gap+(label||t("at"))
   text("headline",headline)
   const details=next.kind==="answer"?next.message:
-    [next.message,t(isDemo()?"readyDemo":next.kind==="type"?"sensitive":"readyReal")].filter(Boolean).join("\n")
+    [next.message,t(isDemo()?"readyDemo":next.kind==="type"?"sensitive":next.kind==="press"?"keyHint":"readyReal")].filter(Boolean).join("\n")
   if (next.kind==="answer" && next.options) {
     showChoices(next.options.labels)
     text("detail",t("pickOne"))
@@ -369,7 +410,7 @@ function timeline(next:Plan) {
     text("conversation",task.goal)
     text("progress",String(task.index+1)+(group?" / "+total:""))
     if (task.demo) text("detail",t("demoExplanation"))
-    else if (next.kind!=="type" && group) text("detail",t("chainHint"))
+    else if (next.kind!=="type" && next.kind!=="press" && group) text("detail",t("chainHint"))
     const append=(root:string,label:string)=>{
       const row=document.createElement("div")
       row.textContent=label
@@ -380,10 +421,11 @@ function timeline(next:Plan) {
     timelineMode()
     input("automatic").checked=task.auto
   }
+  if (task.scope && task.index+1<maxSteps && !(next.last && mode()==="text")) text("detail",el("detail").textContent+"\n"+t("guideActive"))
   if (!isDemo() && task.index>0) text("confirm",t("nextStep"))
 }
 function remember(instruction:string) {
-  if (isDemo() || mode()!=="local" || /(?:输入|键入|填写|type\s|fill\s|password|secret|验证码|密钥|密码)/iu.test(instruction)) return
+  if (isDemo() || mode()!=="local" || routine?.steps.some(step=>windowCommand(step)) || /(?:输入|键入|填写|type\s|fill\s|password|secret|验证码|密钥|密码)/iu.test(instruction)) return
   recent=[instruction,...recent.filter(line=>line!==instruction)].slice(0,10)
 }
 function history() {
@@ -405,11 +447,25 @@ function history() {
   }
   dialog("recents").showModal()
 }
+// An interrupted action consumes its snapshot. Read the window again
+// before resuming any command. The user's draft remains editable.
+function readAgain(next:()=>void) {
+  if (running || !current || isDemo()) return
+  const sharing=mode(),expected=revision+1
+  void work("reading",()=>api.capture(current),fresh=>{
+    frame=fresh
+    renderSource()
+    select("mode").value=sharing
+    help()
+    queueMicrotask(()=>{ if (revision===expected && frame===fresh) next() })
+  })
+}
 function submit() {
-  if (running) return
+  if (running || talk.active) return
   const instruction=command.value.trim()
   if (!instruction) {command.focus();return}
   if (live) return freeze(submit)
+  if (!frame && current && !isDemo()) return readAgain(submit)
   clearPlan()
   if (!isDemo() && !frame) return
   try {
@@ -425,10 +481,12 @@ function propose() {
   const task=routine
   if (!task) return
   const instruction=task.steps[task.index]??task.goal
+  const change=windowCommand(instruction)
+  if (change && !isDemo() && mode()==="local") return pickWindow(task,change)
   if (isDemo()) {
     try {
       const action=localIntent(instruction,demoLabels,settings.language)
-      if (action.kind==="scroll") throw new Issue("noMatch")
+      if (action.kind==="scroll" || action.kind==="press") throw new Issue("noMatch")
       present({...action,ticket:demoId},instruction)
       command.value=""
     } catch(err) {
@@ -442,22 +500,34 @@ function propose() {
     else review(instruction)
   }
 }
-function requestPlan(instruction:string) {
+function requestPlan(instruction:string,follow=false) {
   if (!frame) return
   const task=routine
   const query={token:frame.token,instruction,sharing:mode(),omit:Array.from(excluded),
-    completed:task?.done,preferences:mode()==="local"?"":preferences}
+    follow:follow?profile():undefined,report:task?.report,completed:task?.done,preferences:mode()==="local"?"":preferences}
+  command.value=""
   void work(mode()==="local"?"reading":"thinking",()=>api.plan(query),result=>{
-    command.value=""
+    if (task && mode()!=="local" && result.kind!=="answer" && frame) {
+      const currentStep=stepKey(result,frame)
+      if (task.last===currentStep) {
+        clearPlan()
+        void api.cancel(false)
+        command.value=instruction
+        help()
+        notice(t("pause"),t("stalled"))
+        return
+      }
+      task.last=currentStep
+    }
     if (task?.auto && task.index && !canAdvance(result,instruction,labels(),task.done.at(-1)!)) task.auto=false
     present(result,instruction)
     if (task?.auto && task.index && result.kind!=="answer") {
       text("detail",t("autoCheck"))
       queueMicrotask(()=>void countdown(result.ticket))
-    } else if (task?.index && frame && !floating) {
+    } else if (mode()==="local" && task?.index && frame && !floating) {
       void api.nextStep(frame.token,0)
     }
-  })
+  },instruction)
 }
 async function countdown(ticket:string) {
   if (ticket!==plan?.ticket || !routine?.auto || running) return
@@ -468,7 +538,7 @@ async function countdown(ticket:string) {
     pauseSequence()
     return
   }
-  execute()
+  execute(true)
 }
 function pauseSequence() {
   if (!routine?.auto || routine.demo || !plan) return
@@ -477,8 +547,8 @@ function pauseSequence() {
   text("detail",t("pause"))
   clearTimeout(autoTimer)
 }
-function execute() {
-  if (!plan || running || plan.kind==="answer") return
+function execute(automatic=false) {
+  if (!plan || running || talk.active || plan.kind==="answer") return
   endVoice()
   const task=routine, action=plan
   if (task) {
@@ -486,6 +556,7 @@ function execute() {
     if (task.index===0) remember(task.goal)
     task.index++
     task.done.push(action.kind)
+    task.report=action.last
   }
   if (isDemo()) {
     if (plan.kind==="click" && plan.label===1) saved=!saved
@@ -516,6 +587,7 @@ function execute() {
   }
   const {ticket}=action
   const previousMode=mode()
+  const before=action.last && previousMode==="text"?labels():undefined
   clearPlan(true)
   // Keep the prior image visible but inert until the new frame is ready.
   frame=undefined
@@ -523,7 +595,8 @@ function execute() {
   const id=current
   const request=revision+1
   void work("acting",async():Promise<Reply<Snapshot|null>>=>{
-    const result=await api.execute(ticket)
+    const more=!!task && !before && task.index<(previousMode==="local"?task.steps.length:maxSteps)
+    const result=await api.execute(ticket,automatic,more)
     if (!result.ok) return result
     await new Promise(resolve=>setTimeout(resolve,520))
     if (revision!==request) return {ok:false,error:"cancelled"}
@@ -532,6 +605,11 @@ function execute() {
     // A click may close a window or start a slow page load. Never retry the action.
     return {ok:true,value:refreshed.ok?refreshed.value:null}
   },result=>{
+    if (!result && task && previousMode==="local" && windowCommand(task.steps[task.index]??"")) {
+      renderSource()
+      queueMicrotask(()=>{if (routine===task && revision===request) propose()})
+      return
+    }
     if (result) {
       frame=result
       renderSource()
@@ -543,13 +621,20 @@ function execute() {
         return
       }
       const many=task && task.steps.length>1
-      notice(t(many?"finished":"done"),many?t("doneCount")+" · "+task.done.length:t("updated"))
-      if (task && previousMode!=="local" && task.index<maxSteps) {
-        if (!floating) void api.nextStep(frame.token,0)
-        el("examples").replaceChildren()
-        example("steps",t("continueTask"),()=>{clearPlan(true);propose()})
-        example("refresh",t("refresh"),()=>choose(current))
-      } else routine=undefined
+      notice(t(many?"finished":"done"),many?t("doneCount")+" · "+task.index:t("updated"))
+      if (before) {
+        // Direct text commands finish with a local comparison. This cannot
+        // issue another model request or offer a duplicate action.
+        const change=visibleChange(before,result.labels,action)
+        if (change) notice(t("done"),t("appeared")+" · "+change)
+        if (settings.controls.refocus) void api.nextStep(result.token,0)
+        routine=undefined
+      } else if (task && previousMode!=="local" && task.index<maxSteps) offerNext(task,result)
+      else {
+        if (settings.controls.refocus) void api.nextStep(result.token,0)
+        if (task && previousMode!=="local") notice(t("done"),t("taskLimit"))
+        routine=undefined
+      }
       requestAnimationFrame(()=>command.focus())
     } else {
       routine=undefined
@@ -581,11 +666,7 @@ function follow(on:boolean, keepPicture=false) {
     void api.watch(frame.token).then(result=>{
       if (id!==feedId) return
       follow(false)
-      if (!result.ok && result.error!=="cancelled") {
-        frame=undefined
-        renderSource()
-        showError(new Issue(result.error))
-      }
+      if (!result.ok && result.error!=="cancelled") lostSource()
     })
   } else {
     void api.cancel(false)
@@ -615,8 +696,8 @@ function fitBar() {
   if (!floating) { lastHeight=0; return }
   const showingDialog=!!document.querySelector("dialog[open]")
   const answerHeight=plan?.kind==="answer" && plan.options?Math.min(370,80+plan.options.labels.length*42):184
-  const height=showingDialog?658:102+(!listening?0:42)+(
-    live?296:!el("plan").hidden ? plan?.kind==="answer"?answerHeight:80 : !el("notice").hidden?74:0)
+  const height=showingDialog?658:102+(!listening&&!talk.active?0:42)+(
+    live||talk.active?296:running?62:!el("plan").hidden ? plan?.kind==="answer"?answerHeight:80 : !el("notice").hidden?74:0)
   if (height!==lastHeight) {
     lastHeight=height
     void api.compactSize(height)
@@ -638,7 +719,7 @@ async function setCompact(on:boolean) {
   if (!result.ok) return notice(t("problem"),errorMessage(new Issue(result.error)),true)
   floating=result.value
   updateLayout()
-  if (floating && plan && "x" in plan && frame) void api.annotate(frame.token,plan.ticket)
+  if (floating && !talk.active && plan && "x" in plan && frame) void api.annotate(frame.token,plan.ticket)
   if (plan) timelineMode()
   requestAnimationFrame(()=>command.focus())
 }
@@ -650,42 +731,69 @@ function showTargets() {
   const root=el("windows")
   root.replaceChildren()
   const term=input("filter").value.toLocaleLowerCase()
-  for (const item of [...targets,{id:"new-site",name:t("website")},{id:demoId,name:t("board")+" · "+t("demo")}]) {
+  const options=switching?targets:[...targets,{id:"new-site",name:t("website")},{id:demoId,name:t("board")+" · "+t("demo")}]
+  for (const item of options) {
     if (!item.name.toLocaleLowerCase().includes(term)) continue
     const b=document.createElement("button")
     const span=document.createElement("span")
     span.textContent=item.name
     b.title=item.name
     b.append(icon(item.id===demoId?"compass":item.id==="new-site"?"globe":"window"),span)
-    b.onclick=()=>{dialog("picker").close();if(item.id==="new-site")void api.site();else choose(item.id)}
+    b.onclick=()=>{
+      const task=switching
+      switching=undefined
+      dialog("picker").close()
+      if (item.id==="new-site") void api.site()
+      else choose(item.id,task)
+    }
     root.append(b)
   }
   if (!root.childElementCount) root.textContent=t("noWindows")
 }
-function openPicker() {
+function openPicker() { pickWindow() }
+
+function pickWindow(task?:Routine,change?:ReturnType<typeof windowCommand>) {
   endVoice()
   follow(false)
-  clearPlan()
+  clearPlan(!!task)
+  if (task) task.auto=false
   help()
-  void work("waiting",()=>api.targets(),items=>{
-    targets=items
-    input("filter").value=""
+  const snapshot=frame
+  const request=revision+1
+  void work("waiting",async():Promise<Reply<Target[]>>=>{
+    if (task && snapshot && !floating) await api.nextStep(snapshot.token,0)
+    if (request!==revision) return {ok:false,error:"cancelled"}
+    return api.targets()
+  },items=>{
+    switching=task
+    targets=task?items.filter(item=>item.id!==current):items
+    const last=change?.previous && targets.find(item=>item.id===previous?.id && item.name===previous.name)
+    input("filter").value=last?last.name:change?.query??""
+    q("#picker h2").textContent=task?t("switchWindow")+" · "+(task.index+1)+" / "+task.steps.length:t("choose")
+    q("#picker p").textContent=task?t("switchHint"):t("pickHint")
     showTargets()
     dialog("picker").showModal()
     input("filter").focus()
+    input("filter").select()
   })
 }
 
-function choose(id:string) {
+function choose(id:string,task?:Routine) {
+  const choice=targets.find(item=>item.id===id)
+  if (task && (!choice || task!==routine)) return
+  if (id!==current) {
+    if (selected?.id===current) previous=selected
+    selected=choice
+  }
   endVoice()
   follow(false)
   const sharing=current===id?mode():"local"
+  if (id!==current) command.value=""
   current=id
-  clearPlan()
+  clearPlan(!!task)
   frame=undefined
   showBoxes=false
   excluded.clear()
-  command.value=""
   if (isDemo()) {
     saved=false
     note=""
@@ -694,16 +802,72 @@ function choose(id:string) {
     demoPlan()
   } else {
     renderSource()
-    void work("reading",()=>api.capture(id),result=>{
+    const request=revision+1
+    void work("reading",()=>api.capture(id,task?choice?.name:undefined),result=>{
       frame=result
       renderSource()
       select("mode").value=sharing
       help()
+      if (task && task===routine) {
+        if (++task.index<task.steps.length) {
+          command.value=task.steps[task.index]
+          queueMicrotask(()=>{ if (task===routine && request===revision) propose() })
+        } else {
+          routine=undefined
+          notice(t("switched"),result.target.name)
+        }
+      }
     })
   }
 }
 
+// Consent for automatic follow-up reads is limited to a single local
+// integration, one named window and the mode shown in the review dialog.
+function localScope() {
+  const {endpoint,model,id}=profile()
+  if (!provider().local || !settings.interrupt || excluded.size || !frame || mode()==="local") return
+  return JSON.stringify([id,endpoint,model,mode(),frame.target.id,frame.target.name])
+}
+function updateGuide() {
+  const on=input("guide").checked
+  const device=!!localScope()
+  text("guideText",t(device?mode()==="image"?"guideImage":"guideText":"guideReview"))
+  text("approve",t(on && device?"approveTask":"approve"))
+}
+
+function offerNext(task:Routine,fresh:Snapshot) {
+  const resume=()=>{
+    if (routine!==task || frame!==fresh || running || live || talk.active) return
+    clearPlan(true)
+    propose()
+  }
+  el("examples").replaceChildren()
+  example("steps",t(task.report?"checkResult":"continueTask"),resume)
+  example("refresh",t("refresh"),()=>choose(current))
+  el("resume").hidden=false
+  bind("resume",resume)
+  if (!task.guide && floating && !settings.controls.refocus) return
+  const expected=revision
+  void api.nextStep(fresh.token,0).then(result=>{
+    if (task!==routine || revision!==expected || fresh!==frame || running || !task.guide ||
+        live || document.hidden || document.querySelector("dialog[open]")) return
+    if (!result.ok || !result.value) {
+      task.guide=false
+      task.scope=undefined
+      return
+    }
+    if (task.scope && task.scope===localScope()) {
+      clearPlan(true)
+      requestPlan(task.goal,true)
+    } else {
+      task.scope=undefined
+      resume()
+    }
+  })
+}
+
 function updateCount() {
+  button("talk").disabled=!frame || !settings.interrupt || !!excluded.size
   text("count",`${labels().length-excluded.size} / ${labels().length} ${t("rows")}`)
 }
 function review(instruction=""):void {
@@ -719,6 +883,7 @@ function review(instruction=""):void {
   const rows=[profile().endpoint,profile().model+" · "+instruction]
   if (preferences) rows.push(t("prefs")+" · "+preferences)
   if (routine?.done.length) rows.push(t("previousActions")+" · "+routine.done.join(", "))
+  if (routine?.report) rows.push(t("reportOnly"))
   text("summary",instruction?rows.join("\n"):"")
   const pic=el("imageReview") as HTMLImageElement
   pic.hidden=!image
@@ -730,7 +895,13 @@ function review(instruction=""):void {
     check.type="checkbox"
     check.checked=!excluded.has(b.id)
     check.disabled=image||isDemo()
-    check.onchange=()=>{ if (check.checked) excluded.delete(b.id);else excluded.add(b.id);updateCount() }
+    check.onchange=()=>{
+      if (check.checked) excluded.delete(b.id)
+      else excluded.add(b.id)
+      input("guide").checked=false
+      updateGuide()
+      updateCount()
+    }
     const id=document.createElement("b")
     id.textContent="#"+b.id
     row.append(check,id,b.text)
@@ -751,7 +922,21 @@ function review(instruction=""):void {
   }
   el("toggleRow").hidden=image||isDemo()
   button("approve").hidden=!instruction
-  bind("approve",()=>{ dialog("review").close(); requestPlan(instruction) })
+  const task=routine
+  const follow=!!instruction && !!task && !task.report && task.index+1<maxSteps
+  el("followTask").hidden=!follow
+  input("guide").checked=follow && !!task?.guide && !provider().local
+  input("guide").onchange=updateGuide
+  updateGuide()
+  bind("approve",()=>{
+    dialog("review").close()
+    if (!instruction || task!==routine) return
+    if (task) {
+      task.guide=follow && input("guide").checked
+      task.scope=task.guide?localScope():undefined
+    }
+    requestPlan(instruction)
+  })
   updateCount()
   dialog("review").showModal()
 }
@@ -842,11 +1027,79 @@ async function hear(id:number,session:boolean) {
 
 async function start() {
   settings=value(await api.settings())
+  let buffered="",speechMode:Sharing="local"
+  const showFrame=(image:string)=>{ (el("shot") as HTMLImageElement).src=imageURL(image) }
+  talk=setupTalk(api,{
+    t,source:()=>frame,shortcut:()=>settings.interrupt,stop,
+    refresh:()=>readAgain(()=>button("talk").click()),
+    prepare:()=>{
+      endVoice();follow(false);clearPlan();help()
+      void api.cancel(false)
+    },
+    active:on=>{
+      buffered=""
+      if (on) {
+        speechMode=mode()
+        select("mode").value="local"
+        showBoxes=false
+        command.value=""
+        el("help").hidden=true
+        text("privacy",t("talkPrivacy"))
+        text("hint",t("talkEnding"))
+        command.placeholder=t("steer")
+      } else select("mode").value=speechMode
+      fitBar()
+    },
+    aim:(fresh,step)=>{
+      if (fresh) {
+        frame=fresh
+        sourceTitle()
+        showFrame(fresh.image)
+      } else if (buffered) showFrame(buffered)
+      buffered=""
+      plan=step
+      draw()
+    },
+    result:(result,error)=>{
+      if (error?.message==="sourceLost") return lostSource()
+      if (!result) {
+        frame=undefined
+        stop()
+        if (error?.message==="takeover") notice(t("stopNow"),t("takeover"))
+        else if (error) showError(error)
+        else notice(t("stopNow"),t("stopHint"))
+        return
+      }
+      const {instruction,plan:step,rest}=result
+      frame=result.frame
+      renderSource()
+      const steps=[instruction,...rest]
+      const goal=steps.join(" → ")
+      routine={goal,steps,index:0,done:[],auto:false}
+      if (!step && windowCommand(instruction)) return propose()
+      if (!step) {
+        command.value=goal
+        select("mode").value=speechMode
+        help()
+        if (speechMode==="local") {
+          clearPlan()
+          showError(new Issue("noMatch"))
+        } else {
+          routine.steps=[]
+          review(goal)
+        }
+      } else present(step,instruction)
+      if (!floating) void api.nextStep(frame.token,0)
+    }
+  })
   translate()
   demoPlan()
   api.onFrame((token,image)=>{
-    if (live && !running && frame?.token===token)
-      (el("shot") as HTMLImageElement).src=imageURL(image)
+    if (live && !running && frame?.token===token) showFrame(image)
+    if (talk.isFrame(token)) {
+      if (plan) buffered=image
+      else showFrame(image)
+    }
   })
   api.onEvent((event,detail)=>{
     if (event==="transcript" && listening && detail) {
@@ -864,6 +1117,7 @@ async function start() {
       if (frame && !floating) void setCompact(true)
       else if (!frame) openPicker()
     }
+    if ((event==="existing" || event==="browser") && talk.active) stop()
     if (event==="existing" && !running && !document.querySelector("dialog[open]")) openPicker()
     if (event==="browser" && !running && !document.querySelector("dialog[open]")) choose("browser")
   })
@@ -919,9 +1173,10 @@ async function start() {
     if (live) freeze(mark)
     else mark()
   }
-  bind("choose",openPicker)
+  bind("choose",()=>current?choose(current):openPicker())
   bind("refresh",()=>choose(current))
   bind("clear",()=>{
+    selected=previous=undefined
     endVoice()
     follow(false)
     current=""
@@ -936,7 +1191,7 @@ async function start() {
   })
   bind("labels",()=>{ if (live) freeze(()=>{showBoxes=true;draw()}); else {showBoxes=!showBoxes;draw()} })
   bind("inspect",()=>review())
-  bind("confirm",execute)
+  bind("confirm",()=>execute())
   bind("cancel",stop)
   bind("stop",stop)
   bind("pin",async()=>{
@@ -964,7 +1219,7 @@ async function start() {
   bind("all",()=>setChecked(true))
   bind("none",()=>setChecked(false))
   bind("mic",()=>{ if (listening) endVoice(); else beginVoice() })
-  bind("endVoice",endVoice)
+  bind("endVoice",()=>talk.active?stop():endVoice())
 
   input("filter").oninput=showTargets
   input("filterTargets").oninput=()=>{
@@ -981,9 +1236,23 @@ async function start() {
     el("imageReview").removeAttribute("src")
     text("summary","")
   }
-  dialog("picker").onclose=()=>{if (dialog("picker").open) return;el("windows").replaceChildren(); targets=[]}
+  dialog("picker").onclose=()=>{
+    if (dialog("picker").open) return
+    if (switching && switching===routine) {
+      command.value=switching.goal
+      clearPlan()
+      help()
+    }
+    switching=undefined
+    el("windows").replaceChildren()
+    targets=[]
+  }
   el("composer").onsubmit=event=>{event.preventDefault();endVoice();submit()}
-  command.oninput=()=>{ endVoice(); if(plan) {clearPlan();help();void api.cancel(false)} }
+  command.oninput=()=>{
+    if (talk.active || running && document.body.classList.contains("steering")) return stop()
+    endVoice()
+    if (plan || routine) {clearPlan();help();void api.cancel(false)}
+  }
   command.onkeydown=event=>{ if(event.key==="Enter" && !event.isComposing){event.preventDefault();endVoice();submit()} }
   document.addEventListener("keydown",event=>{
     if (event.key!=="Escape") pauseSequence()

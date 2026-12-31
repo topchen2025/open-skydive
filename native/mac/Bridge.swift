@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import CoreImage
+import Carbon.HIToolbox
 import ScreenCaptureKit
 import Speech
 import Vision
@@ -16,6 +17,22 @@ func reply(_ result: Object) -> Never {
     exit(0)
 }
 
+func emit(_ event:Object) {
+    guard var data=try? JSONSerialization.data(withJSONObject:event) else { return }
+    data.append(10)
+    FileHandle.standardOutput.write(data)
+}
+
+struct FieldBox:Decodable {
+    let x,y,w,h:Double
+    func matches(_ bounds:CGRect,in win:Window) -> Bool {
+        let rect=win.bounds
+        return abs((bounds.minX-rect.minX)/rect.width-x)<0.005 &&
+            abs((bounds.minY-rect.minY)/rect.height-y)<0.005 &&
+            abs(bounds.width/rect.width-w)<0.005 && abs(bounds.height/rect.height-h)<0.005
+    }
+}
+
 struct Request: Decodable {
     let op: String
     let id: String?
@@ -26,7 +43,11 @@ struct Request: Decodable {
     let x: Double?
     let y: Double?
     let direction: String?
+    let key: String?
     let text: String?
+    let field: FieldBox?
+    let nonce: String?
+    let name: String?
 }
 
 struct Window {
@@ -69,6 +90,13 @@ func recognize(_ image: CGImage) throws -> [Object] {
 @MainActor
 func capture(_ win: Window, fast: Bool) async throws -> Object {
     guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else { throw fail("screenPermission") }
+    // Chromium starts exposing the page tree on the first accessibility
+    // request. Give it the capture and OCR interval to populate that tree.
+    if !fast && AXIsProcessTrusted() {
+        let app=AXUIElementCreateApplication(win.pid)
+        AXUIElementSetMessagingTimeout(app,0.15)
+        _ = attribute(app,kAXRoleAttribute)
+    }
     let content = try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true)
     guard let window = content.windows.first(where: { $0.windowID == win.id && $0.owningApplication?.processID == win.pid })
     else { throw fail("refresh") }
@@ -194,7 +222,7 @@ func idleTime() -> TimeInterval {
 // A newly opened browser can have a focused DOM field before macOS reports
 // an AX focus. Wait for that information only. Never retry an insertion.
 @MainActor
-func focusedField(_ ax: AXUIElement, _ win: Window) async throws -> AXUIElement {
+func focusedField(_ ax: AXUIElement, _ win: Window, expecting:AXUIElement?=nil) async throws -> AXUIElement {
     let start=ProcessInfo.processInfo.systemUptime
     _ = attribute(ax,kAXRoleAttribute)
     while true {
@@ -202,7 +230,7 @@ func focusedField(_ ax: AXUIElement, _ win: Window) async throws -> AXUIElement 
         let elapsed=ProcessInfo.processInfo.systemUptime-start
         guard elapsed<3.5, idleTime()>=elapsed,
               NSWorkspace.shared.frontmostApplication?.processIdentifier==win.pid else { throw fail("refresh") }
-        if let field, CFGetTypeID(field)==AXUIElementGetTypeID() {
+        if let field, CFGetTypeID(field)==AXUIElementGetTypeID(), expecting.map({CFEqual(field,$0)}) ?? true {
             guard let top=windows().first(where: { $0.pid==win.pid }),
                   top.stamp==win.stamp, top.bounds==win.bounds else { throw fail("refresh") }
             return field as! AXUIElement
@@ -264,14 +292,34 @@ func act(_ win: Window, _ req: Request) async throws {
     let ax = try await focus(win)
     guard CGEventSource.flagsState(.combinedSessionState).intersection([.maskShift,.maskControl,.maskAlternate,.maskCommand]).isEmpty
     else { throw fail("modifiers") }
-    if req.op == "type" {
-        guard let text = req.text, !text.isEmpty, text.utf16.count <= 500 else { throw fail("notEditable") }
+    if req.op == "type" || req.op == "press" {
         let el = try await focusedField(ax,win)
         guard let role = attribute(el,kAXRoleAttribute) as? String,
               [kAXTextFieldRole,kAXTextAreaRole,kAXComboBoxRole].contains(role),
               (attribute(el,kAXSubroleAttribute) as? String) != kAXSecureTextFieldSubrole,
               let window = attribute(el,kAXWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID(),
               matches(window as! AXUIElement,win.bounds) else { throw fail("notEditable") }
+        if req.op == "press" {
+            let codes=["Enter":kVK_Return,"Tab":kVK_Tab,"Up":kVK_UpArrow,"Down":kVK_DownArrow,
+                       "Left":kVK_LeftArrow,"Right":kVK_RightArrow]
+            guard let name=req.key, let code=codes[name] else { throw fail("invalidPlan") }
+            guard role != kAXTextAreaRole, attribute(el,kAXEnabledAttribute) as? Bool == true,
+                  let focused=attribute(ax,kAXFocusedUIElementAttribute), CFEqual(el,focused),
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier==win.pid else { throw fail("notEditable") }
+            guard let down=CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(code),keyDown:true),
+                  let up=CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(code),keyDown:false)
+            else { throw fail("controlPermission") }
+            down.flags=[]
+            up.flags=[]
+            down.post(tap:.cghidEventTap)
+            up.post(tap:.cghidEventTap)
+            return
+        }
+        guard let text = req.text, !text.isEmpty, text.utf16.count <= 500 else { throw fail("notEditable") }
+        if let field=req.field {
+            guard let rect=boundsOf(el), field.matches(rect,in:win),
+                  let value=attribute(el,kAXValueAttribute) as? String, value.isEmpty else { throw fail("notEditable") }
+        }
         // AppKit accepts the selected-text attribute directly. Keep native
         // editing independent of the active keyboard layout and input method.
         if !inWebPage(el) {
@@ -310,6 +358,26 @@ func act(_ win: Window, _ req: Request) async throws {
           let element, AXUIElementGetPid(element,&pid) == .success, pid == win.pid else { throw fail("refresh") }
     switch req.op {
     case "click":
+        // Voice mode can focus the chosen field, never press whatever
+        // control happens to be under the cursor or move the user's pointer.
+        if let field=req.field {
+            var candidate=element
+            for _ in 0..<6 {
+                if let rect=boundsOf(candidate), field.matches(rect,in:win),
+                   attribute(candidate,kAXRoleAttribute) as? String == kAXTextFieldRole,
+                   attribute(candidate,kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
+                   attribute(candidate,kAXEnabledAttribute) as? Bool == true {
+                    guard AXUIElementSetAttributeValue(candidate,kAXFocusedAttribute as CFString,kCFBooleanTrue) == .success
+                    else { throw fail("notEditable") }
+                    _ = try await focusedField(ax,win,expecting:candidate)
+                    return
+                }
+                guard let parent=attribute(candidate,kAXParentAttribute), CFGetTypeID(parent)==AXUIElementGetTypeID()
+                else { break }
+                candidate=parent as! AXUIElement
+            }
+            throw fail("notEditable")
+        }
         guard let down = CGEvent(mouseEventSource:nil,mouseType:.leftMouseDown,mouseCursorPosition:location,mouseButton:.left),
               let up = CGEvent(mouseEventSource:nil,mouseType:.leftMouseUp,mouseCursorPosition:location,mouseButton:.left)
         else { throw fail("controlPermission") }
@@ -329,57 +397,116 @@ func act(_ win: Window, _ req: Request) async throws {
     }
 }
 
+// A microphone session owns one tap. Rotate recognition requests at utterance
+// boundaries without repeatedly opening the device or retaining audio.
+final class SpeechInput {
+    private var request:SFSpeechAudioBufferRecognitionRequest?
+    private let lock=NSLock()
+    func connect(_ next:SFSpeechAudioBufferRecognitionRequest?) {
+        lock.lock()
+        request=next
+        lock.unlock()
+    }
+    func append(_ buffer:AVAudioPCMBuffer) {
+        lock.lock()
+        request?.append(buffer)
+        lock.unlock()
+    }
+}
+
+@MainActor
 final class Voice {
-    private let engine = AVAudioEngine()
-    private let request = SFSpeechAudioBufferRecognitionRequest()
-    private var task: SFSpeechRecognitionTask?
-    private var partial = ""
-    func listen(_ lang: String) async throws -> String {
+    private let engine=AVAudioEngine()
+    private let input=SpeechInput()
+
+    func listen(_ lang:String,continuous:Bool) async throws -> String {
         let allowed = await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { continuation.resume(returning:$0 == .authorized) }
         }
         guard allowed, await AVCaptureDevice.requestAccess(for:.audio) else { throw fail("micPermission") }
-        guard let recognizer = SFSpeechRecognizer(locale:Locale(identifier:lang=="zh" ? "zh-CN":"en-US")),
+        guard let recognizer=SFSpeechRecognizer(locale:Locale(identifier:lang=="zh" ? "zh-CN":"en-US")),
               recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else { throw fail("noVoice") }
-        request.requiresOnDeviceRecognition = true
-        request.shouldReportPartialResults = true
-        let node = engine.inputNode
-        let format = node.outputFormat(forBus:0)
+        recognizer.queue = .main
+        let node=engine.inputNode, format=engine.inputNode.outputFormat(forBus:0)
         guard format.sampleRate>0 && format.channelCount>0 else { throw fail("noVoice") }
-        node.installTap(onBus:0,bufferSize:1024,format:format) { [request] buffer,_ in request.append(buffer) }
+        node.installTap(onBus:0,bufferSize:1024,format:format) { [input] buffer,_ in input.append(buffer) }
+        defer { engine.stop(); node.removeTap(onBus:0); input.connect(nil) }
         try engine.start()
-        defer { engine.stop(); node.removeTap(onBus:0); request.endAudio(); task?.cancel() }
+        let deadline=ProcessInfo.processInfo.systemUptime+90
+        if continuous { emit(["ready":true]) }
+        repeat {
+            let phrase=try await recognize(recognizer,continuous:continuous)
+            if !continuous { return phrase }
+            if !phrase.isEmpty { emit(["text":phrase,"final":true]) }
+        } while ProcessInfo.processInfo.systemUptime<deadline && getppid() != 1
+        return ""
+    }
+
+    private func recognize(_ recognizer:SFSpeechRecognizer,continuous:Bool) async throws -> String {
+        let request=SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition=true
+        request.shouldReportPartialResults=true
+        let relay=input
+        relay.connect(request)
+        var task:SFSpeechRecognitionTask?
+        defer { input.connect(nil); task?.cancel() }
         return try await withCheckedThrowingContinuation { continuation in
-            var finished = false
-            func finish() {
+            var finished=false, closing=false, partial="", lastChange=0
+            func finish(_ failed:Bool=false) {
                 if finished { return }
-                finished = true
-                if partial.isEmpty { continuation.resume(throwing:fail("noVoice")) }
+                finished=true
+                if failed || (partial.isEmpty && !continuous) { continuation.resume(throwing:fail("noVoice")) }
                 else { continuation.resume(returning:partial) }
             }
-            var lastChange=0
-            recognizer.queue = .main
-            task = recognizer.recognitionTask(with:request) { [weak self] result,error in
-                if let result, !finished {
-                    let text = result.bestTranscription.formattedString
-                    if self?.partial != text {
-                        self?.partial = text
-                        if var data=try? JSONSerialization.data(withJSONObject:["partial":text]) {
-                            data.append(10)
-                            FileHandle.standardOutput.write(data)
-                        }
-                        lastChange += 1
+            func finalize() {
+                if finished || closing { return }
+                if !continuous { finish(); return }
+                closing=true
+                relay.connect(nil)
+                request.endAudio()
+                // An incomplete hypothesis must never become a final instruction on a timeout.
+                DispatchQueue.main.asyncAfter(deadline:.now()+2) { finish(true) }
+            }
+            task=recognizer.recognitionTask(with:request) { result,error in
+                guard !finished else { return }
+                if let result {
+                    let text=result.bestTranscription.formattedString
+                    if !text.isEmpty && text != partial {
+                        partial=text
+                        if continuous { emit(["text":text,"final":false]) }
+                        else { emit(["partial":String(text.prefix(500))]) }
+                        lastChange+=1
                         let current=lastChange
-                        DispatchQueue.main.asyncAfter(deadline:.now()+1.1) {
-                            if current==lastChange && !text.isEmpty { finish() }
+                        DispatchQueue.main.asyncAfter(deadline:.now()+(continuous ? 0.85 : 1.1)) {
+                            if current==lastChange { finalize() }
                         }
                     }
+                    if result.isFinal {
+                        if continuous { partial=text }
+                        finish()
+                        return
+                    }
                 }
-                if error != nil || result?.isFinal == true { finish() }
+                if error != nil { finish(continuous) }
             }
-            DispatchQueue.main.asyncAfter(deadline:.now()+14) { finish() }
+            DispatchQueue.main.asyncAfter(deadline:.now()+(continuous ? 50:14)) { finalize() }
         }
     }
+}
+
+// Live voice control needs new full-resolution stills while SCStream is
+// running. Keep both ScreenCaptureKit operations in this process. Exiting a
+// second capture process can disconnect the active stream on macOS.
+@MainActor
+func still(_ request:Request,_ win:Window) async throws -> Object {
+    if request.op == "check", request.foreground == true {
+        // Focus rings change with activation. Compare in the same state.
+        guard win.stamp == request.stamp, windows().first(where: { $0.pid == win.pid })?.id == win.id,
+              let front=NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              front == request.host || front == win.pid else { throw fail("refresh") }
+        if front != win.pid { _ = try await focus(win) }
+    }
+    return try await capture(win,fast:request.op=="check")
 }
 
 // The live surface is display-only. Accessibility, recognition and click
@@ -387,6 +514,35 @@ final class Voice {
 final class Preview: NSObject, SCStreamOutput, SCStreamDelegate {
     private let context = CIContext(options:[.cacheIntermediates:false])
     private let space = CGColorSpaceCreateDeviceRGB()
+
+    private let output=NSLock()
+    private func write(_ data:Data) {
+        output.lock()
+        defer { output.unlock() }
+        do { try FileHandle.standardOutput.write(contentsOf:data) } catch { exit(0) }
+    }
+
+    // The pipe can only request a still of the one selected window.
+    @MainActor private func readStills(_ win:Window,host:pid_t?) async {
+        do {
+            for try await line in FileHandle.standardInput.bytes.lines {
+                guard getppid()==host, line.utf8.count<=4096,
+                      let request=try? JSONDecoder().decode(Request.self,from:Data(line.utf8)),
+                      let nonce=request.nonce, request.host==host, request.id==win.key,
+                      request.op=="capture" || request.op=="check",
+                      let current=windows().first(where:{ $0.key==win.key }) else { exit(1) }
+                var response:Object
+                do { response=try await still(request,current) }
+                catch Failure.reason(let reason) { response=["error":reason] }
+                catch { response=["error":"captureFailed"] }
+                response["nonce"]=nonce
+                var data=try JSONSerialization.data(withJSONObject:response)
+                data.append(10)
+                write(data)
+            }
+        } catch { exit(1) }
+    }
+
     func stream(_ stream: SCStream, didStopWithError error: Error) { exit(1) }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -399,7 +555,7 @@ final class Preview: NSObject, SCStreamOutput, SCStreamDelegate {
                 options:[CIImageRepresentationOption(rawValue:kCGImageDestinationLossyCompressionQuality as String):0.74]) else { return }
             var line=jpeg.base64EncodedData()
             line.append(10)
-            do { try FileHandle.standardOutput.write(contentsOf:line) } catch { exit(0) }
+            write(line)
         }
     }
 
@@ -425,6 +581,8 @@ final class Preview: NSObject, SCStreamOutput, SCStreamDelegate {
         let feed=SCStream(filter:filter,configuration:config,delegate:self)
         try feed.addStreamOutput(self,type:.screen,sampleHandlerQueue:DispatchQueue(label:"preview"))
         try await feed.startCapture()
+        let reader=Task { await self.readStills(win,host:host) }
+        defer { reader.cancel() }
         while getppid()==host, let current=windows().first(where:{ $0.key==win.key }) {
             if current.bounds.size != size {
                 size=current.bounds.size
@@ -438,11 +596,34 @@ final class Preview: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 }
 
+// This dedicated process samples Escape only. Avoid an AppKit launch and
+// main-queue timers, which can miss brief presses while other apps have focus.
+private func watchEscape(_ host:pid_t) {
+    var down=CGEventSource.keyState(.combinedSessionState,key:53)
+    var previous:Double?
+    emit(["ready":true])
+    while getppid()==host {
+        let now=CGEventSource.keyState(.combinedSessionState,key:53)
+        if now && !down {
+            let elapsed=ProcessInfo.processInfo.systemUptime
+            if let start=previous, elapsed-start<=1 { emit(["stop":true]); previous=nil }
+            else { previous=elapsed }
+        }
+        down=now
+        usleep(6_000)
+    }
+}
+
 @main
 struct Bridge {
     @MainActor static func main() async {
         do {
-            let request = try JSONDecoder().decode(Request.self,from:FileHandle.standardInput.readDataToEndOfFile())
+            guard let line=readLine() else { throw fail("invalidPlan") }
+            let request = try JSONDecoder().decode(Request.self,from:Data(line.utf8))
+            if request.op == "escape" {
+                if let host=request.host { watchEscape(host) }
+                return
+            }
             _ = NSApplication.shared
             NSApp.setActivationPolicy(.accessory)
             // Only aggregate inactivity and the foreground window are needed
@@ -453,21 +634,29 @@ struct Bridge {
                 let selected = front == request.host || windows().first(where: { $0.pid == front })?.key == request.id
                 reply(["idle":min(max(idle*1000,0),3_600_000),"selected":selected])
             }
-            if request.op == "voice" { reply(["text":try await Voice().listen(request.language ?? "en")]) }
+            if request.op == "voice" || request.op == "talk" {
+                // A crash or force quit cannot send a normal cancellation.
+                // Close the microphone even during an unfinished phrase.
+                guard let host=request.host, getppid()==host else { return }
+                let lifetime=DispatchSource.makeTimerSource(queue:.global(qos:.utility))
+                lifetime.setEventHandler { if getppid() != host { _exit(0) } }
+                lifetime.schedule(deadline:.now()+0.25,repeating:0.25)
+                lifetime.resume()
+                defer { lifetime.cancel() }
+                let text=try await Voice().listen(request.language ?? "en",continuous:request.op=="talk")
+                if request.op=="voice" { reply(["text":text]) }
+                return
+            }
             let targets = windows().filter { $0.pid != request.host && $0.pid != getpid() }
             if request.op == "list" { reply(["targets":targets.map { ["id":$0.key,"name":$0.name] }]) }
             guard let win = targets.first(where:{$0.key==request.id}) else { throw fail("refresh") }
-            if request.op == "watch" { try await Preview().start(win,host:request.host) }
-            if request.op == "check", request.foreground == true {
-                // AppKit hides the first responder's focus ring while the
-                // assistant has focus. Match the reviewed activation state
-                // before comparing pixels, without relaxing the comparison.
-                guard win.stamp == request.stamp, targets.first(where: { $0.pid == win.pid })?.id == win.id,
-                      let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                      front == request.host || front == win.pid else { throw fail("refresh") }
-                if front != win.pid { _ = try await focus(win) }
+            if request.op == "activate" {
+                guard win.name==request.name else { throw fail("refresh") }
+                _ = try await focus(win)
+                reply(["ok":true])
             }
-            if request.op == "capture" || request.op == "check" { reply(try await capture(win,fast:request.op=="check")) }
+            if request.op == "watch" { try await Preview().start(win,host:request.host) }
+            if request.op == "capture" || request.op == "check" { reply(try await still(request,win)) }
             if request.op == "locate" {
                 guard request.stamp == win.stamp else { throw fail("refresh") }
                 _ = try await focus(win)

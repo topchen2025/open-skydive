@@ -11,13 +11,13 @@
 
 ## Download
 
-| Open Skydive 0.3.1 | Install |
+| Open Skydive 0.4.0 | Install |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
-| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
+| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
 
-These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.3.1) or [build from source](#build-from-source).
+These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.4.0) or [build from source](#build-from-source).
 
 ## Try it
 
@@ -45,20 +45,28 @@ The new browser uses a separate session that clears when you close its window. F
 | `Find Downloads` | Preview a target, then show it on screen |
 | `Click #3` | Preview a click by target number |
 | `Scroll down 2 times` | Preview two scrolls |
+| `Click the search box, type Lake Como, then press Enter` | Fill the field and pause before pressing Enter |
+| `Switch to Itinerary, find Departure, then switch back` | Pick each window as you go and start from a fresh view |
 | `Fill Destination with Kyoto, then click Search` | Locate the field, enter text, then find the button again |
 | `点击目的地，然后输入京都，再点击搜索` | Run the same task in a Chinese interface |
+
+Part of a window title is enough to filter the picker. You choose the window even if there’s only one match. You can ask for Enter, Tab or an arrow key in an ordinary text field. Each keypress needs its own confirmation.
 
 Click an unlabeled icon directly in the preview to mark it. Open **Text and controls** to filter the detected labels or pick between similar buttons. Use quotes around text that contains commands, such as `Type “Wait, then click Save”`. Typing requires a focused, editable, non-password field.
 
 ### While you work
 
-![The floating command bar showing a live preview of Wikipedia in a separate Chrome window](assets/float.png)
+![The floating bar showing Varenna entered into Wikipedia in a separate Chrome window](assets/float.png)
 
-- **Float** turns the app into a compact command bar. With a window selected, use **Shift + Command + Space** on Mac or **Ctrl + Shift + Space** on Windows to bring it up. Change the shortcut, appearance and pace in **Settings → Controls**.
+*Captured in the app with simulated speech recognition and real input in Chrome.*
+
+- **Float** turns the app into a compact command bar. With a window selected, use **Shift + Command + Space** on Mac or **Ctrl + Shift + Space** on Windows to bring it up. In **Settings → Controls**, change the shortcut, appearance and pace, or return focus to the command bar after an action.
 - **Live** shows your selected window in the main view or the floating bar, even while you type or dictate. Choose **Pause** or submit a command to capture a fresh still for review. Live video stays on your device.
 - **Annotate** opens a temporary overlay for drawing arrows, boxes or notes. Press `Esc` to close it.
-- **Voice** uses an installed system recognizer. Press the mic and start speaking. On a still image, a dashed outline previews a matching target as you dictate a local command. Check the transcript before you continue. An optional session of up to 90 seconds can preview successive local commands. Say “stop” to cancel. Confirmation ends the session. Speech availability depends on the system language pack, local recognition support and microphone permission.
-- **Stop** with **Shift + Command + .** on Mac or **Ctrl + Shift + .** on Windows when shown. In the assistant, `Esc` cancels a pending step. Stopping cannot undo input already sent.
+- **Voice control** runs for up to 90 seconds. Choose a window, then **Voice control → Start listening**. Try “Click the search box, type Lake Como, then press Enter.” While you’re still speaking, it can point, scroll, focus the only matching search box or fill that empty field once with a short query. A website can request search suggestions as you type. Other clicks, typing and keypresses wait for review.
+- **Change direction** by saying “Actually, scroll up” during voice control or by typing a new instruction in the command bar. This cancels pending steps. Unrecognized requests become drafts for review.
+- **Dictation** uses an installed system recognizer. Press the mic and start speaking. On a still image, a dashed outline previews a matching target as you dictate a local command. Check the transcript before you continue. An optional session of up to 90 seconds can preview successive local commands. Say “stop” to cancel. Confirmation ends the session. Speech availability depends on the system language pack, local recognition support and microphone permission.
+- **Stop** by saying “stop” in voice control or pressing `Esc` twice within a second during work. Those keystrokes still reach the foreground app. Use **Shift + Command + .** on Mac or **Ctrl + Shift + .** on Windows when shown. In the assistant, `Esc` cancels a pending step. Stopping cannot undo input already sent.
 
 A local task can have up to eight steps. Each step starts from a fresh view. Running steps together is optional and requires the global stop shortcut. It is limited to pointing, scrolling, short text after a click and exact matches for a small set of controls such as Search or Next page. Move the mouse or type to pause before the next automatic step. When a step needs review, the assistant comes forward if you have left the keyboard and mouse alone. Check the context first. A click can submit a form, and a button name alone cannot guarantee the outcome.
 
@@ -74,6 +82,10 @@ A local task can have up to eight steps. Each step starts from a fresh view. Run
 | International | OpenAI, Anthropic Claude, Google Gemini, Mistral, OpenRouter |
 | Local and custom | Ollama, LM Studio, OpenAI-compatible Chat Completions |
 
+For a multi-step request, try `Open Ferry tickets and tell me how much the trip costs` on a page with a **Ferry tickets** button. In the preview, select the follow-up option. Check the marker, confirm the click and review what the model sees on the next page.
+
+With a small model, start in **Text** mode and name the control. If you’ve installed [Qwen3.5 27B](https://ollama.com/library/qwen3.5:27b) in Ollama, choose `qwen3.5:27b` from the list. Model files are separate downloads. Use the ID from your own installation. After the final step of a direct text command, Open Skydive compares the two views locally and quotes newly visible text when available. Complex goals can still lead to a wrong target.
+
 For Ollama (`http://127.0.0.1:11434/v1`) or LM Studio (`http://127.0.0.1:1234/v1`), start the server and choose a loaded model. External endpoints require HTTPS. Availability depends on your account and region. Image mode requires vision support. No API keys or inference credits are included.
 
 Updates keep your saved endpoints and models. To switch to a new preset such as [Tencent TokenHub](https://cloud.tencent.com/document/product/1823/130078) or [DeepSeek Flash with vision](https://api-docs.deepseek.com/guides/vision/), select the provider and choose **Reset fields**. Check the address, model and key before saving.
@@ -88,7 +100,9 @@ When you know a label, try an offline command like `Click Search`. If you only k
 | Text | Your instruction and the checked text, roles and IDs |
 | Image | Your instruction, all detected labels and the entire preview image |
 
-Model requests include the action format and any personal instructions you set. **Continue the same task** includes the types of earlier actions and a fresh view. You review each request and confirm each proposed action. The model can answer, point, click, scroll or propose a line of text. It cannot run scripts. The app checks the current page or window again before acting. Checks can miss changes.
+Model requests include the action format and any personal instructions you set. **Continue the same task** includes the types of earlier actions and a fresh view. **Every action proposed by a model requires confirmation.** The app checks the current page or window again before acting. Checks can miss changes.
+
+You review each request by default. With follow-ups enabled, cloud and custom endpoints open another preview and wait for approval every time. For Ollama or LM Studio on a loopback address, you can allow updated views after each confirmed step for this task, up to eight requests. Changing the endpoint, model, mode, window ID or displayed name ends that approval. It’s unavailable if you exclude any lines. Check your server settings, as a local service can forward data elsewhere.
 
 API keys use Electron safeStorage. Changing the endpoint clears the old key. Personal instructions are saved as plain text on this computer. Recent commands stay in memory until you clear the session or quit. Text entry and model requests are excluded from recents. The app has no analytics or screenshot history. Websites make their own network requests.
 
@@ -96,7 +110,7 @@ Screen recognition can include personal data. Inspect every request before sendi
 
 ### Current limits
 
-Open Skydive controls one selected window at a time. Live preview speed depends on the device and window contents. Models receive only what you approve for each request. Actions wait for review, and unattended work across apps is unsupported. OCR may miss protected windows, stylized text or icons. A preview expires after two minutes. The built-in browser supports HTTPS and loopback development addresses. For pop-ups, downloads, cross-origin frames, complex canvases or sign-in flows, try your usual browser.
+Open Skydive controls one selected window at a time. You choose each new window. Live preview speed depends on the device and window contents. Voice control requires a local speech recognizer and an available global stop shortcut. Language packs, background noise and system load affect recognition and timing. The app keeps live audio and video on this device. OCR may miss protected windows, stylized text or icons. A preview expires after two minutes. The built-in browser supports HTTPS and loopback development addresses. For pop-ups, downloads, cross-origin frames, complex canvases or sign-in flows, try your usual browser.
 
 ## Build from source
 
@@ -110,7 +124,7 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. `node tests/mac-native.cjs` runs a six-step task in a temporary Mac app that combines native controls and a WebKit form. It also checks that a changed window stops a click. The [manual build workflow](.github/workflows/build.yml) tests both systems, installs the built EXE on a fresh Windows runner and runs `tests/installed.cjs` to check Chrome's live preview and form entry before publishing.
+`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. `node tests/mac-native.cjs` runs a six-step task in a temporary Mac app that combines native controls and a WebKit form. It also checks that a changed window stops a click. The [manual build workflow](.github/workflows/build.yml) tests both systems, installs the built EXE on a fresh Windows runner and runs `tests/installed.cjs` to check Chrome's live preview, form entry and switching between two windows before publishing. Tests inject simulated speech results and leave the microphone off.
 
 To [report a problem](https://github.com/topchen2025/open-skydive/issues/new), include the app version, OS, steps and expected result. For a model issue, include the provider and model ID. Remove keys, private text and identifying screenshots.
 

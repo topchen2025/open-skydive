@@ -19,6 +19,7 @@ const paths:Record<string,string> = {
   compact:"M3 4h18v16H3zM11 12h7v5h-7z",
   expand:"M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
   pen:"M4 17 16 5l3 3L7 20l-4 1zM14 7l3 3M16 5l2-2a2 2 0 0 1 3 3l-2 2M11 20h9",
+  wave:"M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4",
   live:"M2 12h4l3-8 5 16 3-8h5",
   lock:"M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
   mapPin:"M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",

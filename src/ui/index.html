@@ -33,6 +33,7 @@
         <button id="source"><i data-icon="window"></i><span id="title"></span><i data-icon="chevron"></i></button>
         <span id="demoBadge" data-t="demo"></span>
         <div class="grow"></div>
+        <button class="toolbar" id="talk" aria-pressed="false" data-tip="talkHint" hidden><i data-icon="wave"></i><span data-t="talk"></span></button>
         <button class="toolbar" id="live" aria-pressed="false" data-tip="liveHint" hidden><i data-icon="live"></i><span data-t="live"></span></button>
         <button class="icon" id="annotate" data-icon="pen" data-tip="annotate"></button>
         <button class="icon" id="labels" aria-pressed="false" data-icon="scan" data-tip="labels"></button>
@@ -73,6 +74,7 @@
         <button id="clear" class="icon" data-icon="x" data-tip="clear"></button>
       </div>
       <div class="response" aria-live="polite">
+        <section id="heard" hidden><h2 data-t="talk"></h2><p id="livePhrase"></p><div id="voiceLog"></div></section>
         <div id="conversation"></div>
         <div id="plan" hidden>
           <div class="badge"><span id="kind"></span><span id="progress"></span></div>
@@ -87,7 +89,7 @@
           </div>
           <label id="batch" hidden><input type="checkbox" id="automatic"><span data-t="batch"></span></label>
         </div>
-        <div id="notice" hidden><i data-icon="check"></i><div><strong></strong><p></p><button id="privacySettings" class="outline" hidden></button></div></div>
+        <div id="notice" hidden><i data-icon="check"></i><div><strong></strong><p></p><button id="privacySettings" class="outline" hidden></button></div><button id="resume" class="outline" data-t="resume" hidden></button></div>
         <div id="help">
           <h2 id="helpTitle"></h2><p id="helpText"></p>
           <div id="examples"></div>
@@ -108,6 +110,14 @@
       </form>
     </section>
   </main>
+  <dialog id="talkStart" aria-labelledby="talkHeading">
+    <div class="bar"><h2 id="talkHeading" data-t="talk"></h2><div class="grow"></div><button class="icon close" data-icon="x" data-tip="close"></button></div>
+    <div id="talkSource" class="row"><i data-icon="window"></i><strong></strong></div>
+    <p data-t="talkInfo"></p>
+    <div id="talkSample"><i data-icon="wave"></i><span data-t="talkExample"></span></div>
+    <p id="talkStopHint"></p>
+    <div class="row"><small class="grow" data-t="talkPrivacy"></small><button class="outline close" data-t="cancel"></button><button id="startTalk" class="primary" data-t="talkBegin"></button></div>
+  </dialog>
   <dialog id="recents"><div class="bar"><h2 data-t="recent"></h2><div class="grow"></div><button class="icon close" data-icon="x" data-tip="close"></button></div>
     <p data-t="historyHint"></p><div id="recentRows"></div>
   </dialog>
@@ -139,6 +149,7 @@
       <label><span data-t="speechMode"></span>
         <select id="speechMode"><option value="dictate" data-t="dictate"></option><option value="session" data-t="session"></option></select>
       </label>
+      <label class="controlCheck"><input type="checkbox" id="refocus"><span data-t="refocus"></span></label>
       <label><span data-t="prefs"></span><input id="instructions" maxlength="500" autocomplete="off"></label>
       <small data-t="rulesHint"></small>
     </div>
@@ -153,12 +164,13 @@
   </dialog>
   <dialog id="review">
     <div class="bar"><h2 id="reviewTitle"></h2><div class="grow"></div><button class="icon close" data-tip="close" data-icon="x"></button></div>
-    <p id="explain"></p><div class="summary" id="summary"></div>
+    <p id="explain"></p><div class="summary" id="summary" tabindex="0"></div>
     <img id="imageReview" alt="" hidden>
     <input id="filterTargets" type="search" data-tip="filterTargets" autocomplete="off">
     <div id="toggleRow" class="row"><button id="all" class="quiet" data-t="all"></button><button id="none" class="quiet" data-t="none"></button></div>
-    <div id="records"></div>
-    <div class="row"><span id="count"></span><div class="grow"></div><button class="outline close" data-t="close"></button><button id="approve" class="primary"></button></div>
+    <div id="records" tabindex="0" role="region" data-tip="inspect"></div>
+    <label id="followTask" hidden><input id="guide" type="checkbox"><span id="guideText"></span></label>
+    <div class="row"><span id="count"></span><div class="grow"></div><button class="outline close" data-t="close"></button><button id="approve" class="primary" data-t="approve"></button></div>
   </dialog>
   <div id="busy" hidden role="status"><div class="spinner"></div><span></span><button id="stop" data-t="stop"></button></div>
 </body>

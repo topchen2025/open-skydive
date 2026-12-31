@@ -7,6 +7,7 @@ import { Issue } from "../core/intent"
 export class WindowTools {
   private anchor?:Electron.Point
   private actionEnded=0
+  private motion?:NodeJS.Timeout
   private full?:Electron.Rectangle
   private pinned=false
   private maximized=false
@@ -54,9 +55,20 @@ export class WindowTools {
 
   // Capture the baseline before OCR begins. A user can take over while a
   // page loads, before the renderer gets a chance to begin the countdown.
+  disarm() {
+    clearInterval(this.motion)
+    this.motion=undefined
+    this.anchor=undefined
+  }
+
   afterAction() {
+    this.disarm()
     this.anchor=screen.getCursorScreenPoint()
     this.actionEnded=performance.now()
+    // Latch takeover during OCR, even if the pointer comes back to the start.
+    this.motion=setInterval(()=>{
+      if (this.timeSinceAction===undefined || performance.now()-this.actionEnded>100000) this.disarm()
+    },45).unref()
   }
 
   get timeSinceAction() {

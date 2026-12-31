@@ -354,10 +354,11 @@ test("Cancelling, changing windows and replacing a viewer each stop the last fee
 test("Search box prefers an in-page field over browser navigation in either language",()=>{
   const site={...labels[0],role:"input",text:"Search Wikipedia"}
   const second={...labels[2],role:"input",text:"站内搜索"}
-  for (const name of ["在 Google 中搜索，或输入网址","搜索或输入网站名称","Search Google or type a URL",
+  for (const name of ["在 Google 中搜索，或输入网址","问问 Google 或输入网址","搜索或输入网站名称","Search Google or type a URL",
                        "Address and search bar","Search or enter website name","Search with Google or enter address"]) {
     const bar={...labels[1],role:"input",text:name}
     for (const phrase of ["点击搜索框","Click the search box","Find the search field"]) {
+      assert.throws(()=>localIntent(phrase,[bar],"en"),/noMatch/)
       assert.equal(localIntent(phrase,[bar,site],"en").label,site.id)
       assert.deepEqual(localIntent(phrase,[bar,site,second],"zh").options.labels,[site.id,second.id])
     }
@@ -458,5 +459,148 @@ test("Saved keys stay with the exact provider and endpoint, including previous p
     else delete require.cache[electron]
     delete require.cache[configPath]
     fs.rmSync(tmp,{recursive:true,force:true})
+  }
+})
+test("Only explicit window verbs in local steps can open a target picker",()=>{
+  const {splitCommands,windowCommand}=require("../dist/core/routine")
+  for (const [goal,trail] of [
+    ["切到行程笔记，然后点击到达地，再输入苏黎世，最后切回上一个窗口",
+      ["切到行程笔记","点击到达地","输入苏黎世","切回上一个窗口"]],
+    ["Switch to Route notes then click Arrival then type Zurich then switch to previous window",
+      ["Switch to Route notes","click Arrival","type Zurich","switch to previous window"]]
+  ]) {
+    const steps=splitCommands(goal)
+    assert.deepEqual(steps,trail)
+    assert.ok(windowCommand(steps[0]).query)
+    assert.equal(windowCommand(steps[1]),undefined)
+    assert.equal(windowCommand(steps[2]),undefined)
+    assert.deepEqual(windowCommand(steps[3]),{previous:true,query:""})
+  }
+  assert.deepEqual(windowCommand("切换窗口"),{previous:false,query:""})
+  assert.deepEqual(windowCommand("switch back"),{previous:true,query:""})
+  assert.equal(windowCommand("Click Switch to another window"),undefined)
+  assert.deepEqual(splitCommands("Type “hello, then switch to Chrome”"),["Type “hello, then switch to Chrome”"])
+  assert.throws(()=>parseIntent('{"kind":"switch","window":"Chrome"}',labels,"text"),/invalidPlan/)
+})
+test("Reordered labels and different explanations cannot mask a repeated model step",()=>{
+  const {stepKey}=require("../dist/core/routine")
+  const action=localIntent("Click Downloads",labels,"en")
+  const first=stepKey(action,frame)
+  const reassigned={...frame,labels:[...labels].reverse().map((b,i)=>({...b,id:i+1}))}
+  assert.equal(stepKey({...action,label:4,message:"New reason"},reassigned),first)
+  assert.notEqual(stepKey({...action,x:.8},frame),first)
+  assert.notEqual(stepKey(action,{...frame,labels:labels.slice(1)}),first)
+  assert.notEqual(stepKey({...action,kind:"point"},frame),first)
+})
+test("An already confirmed step is not sent back as an unfulfilled requirement",async()=>{
+  const {worker}=session()
+  await worker.capture("1:1")
+  const result=await worker.plan({...query,completed:["click"]},"en",async prompt=>{
+    assert.equal(JSON.parse(prompt.user).requiredAction,undefined)
+    return '{"kind":"answer","message":"Downloads opened"}'
+  })
+  assert.equal(result.kind,"answer")
+})
+test("Single input keys are a closed set and never advance automatically",()=>{
+  const {splitCommands,canAdvance}=require("../dist/core/routine")
+  const {voicePermission}=require("../dist/core/speech")
+  const steps=splitCommands("点击搜索框，输入科莫湖，再按回车键")
+  assert.deepEqual(steps,["点击搜索框","输入科莫湖","按回车键"])
+  assert.deepEqual(splitCommands("Type Milano then press Enter"),["Type Milano","press Enter"])
+  for(const [input,key] of [["按回车键","Enter"],["Press return","Enter"],["hit the Tab key","Tab"],
+      ["按制表键","Tab"],["按下上方向键","Up"],["按向下键","Down"],["Press ArrowLeft","Left"],["Press right arrow","Right"]]){
+    const intent=localIntent(input,labels,"zh")
+    assert.deepEqual(intent,{kind:"press",key,message:""})
+    assert.equal(canAdvance(intent,input,labels,"type"),false)
+    assert.equal(voicePermission(intent,input,labels).run,false)
+    assert.equal(parseIntent(JSON.stringify(intent),labels,"text",input).key,key)
+    assert.throws(()=>parseIntent(JSON.stringify(intent),labels,"text","Complete this form"),/invalidPlan/)
+  }
+  for (const bad of ["Press Ctrl+C","Press Alt+Tab","press Enter twice","Press F1","按删除键"]) {
+    assert.throws(()=>localIntent(bad,[],"zh"),/noMatch/)
+  }
+  assert.throws(()=>parseIntent('{"kind":"press","key":"Tab"}',labels,"text","Press Enter"),/invalidPlan/)
+  assert.equal(localIntent("Type Press Enter",labels,"en").kind,"type")
+})
+test("A model can acknowledge only the key explicitly requested for a reviewed action",async()=>{
+  const {worker}=session()
+  await worker.capture("1:1")
+  const request={...query,instruction:"Press Enter"}
+  const plan=await worker.plan(request,"en",async prompt=>{
+    const {requiredAction}=JSON.parse(prompt.user)
+    assert.deepEqual(requiredAction,{kind:"press",key:"Enter"})
+    return JSON.stringify(requiredAction)
+  })
+  assert.equal(plan.kind,"press")
+  await assert.rejects(worker.plan(request,"en",async()=>'{"kind":"press","key":"Tab"}'),/invalidPlan/)
+})
+test("Direct text tasks quote a newly visible line without sharing it or asserting success",()=>{
+  const {visibleChange}=require("../dist/core/routine")
+  const button={text:"Downloads",role:"button"}
+  const change=after=>visibleChange([button],after,{kind:"click"})
+  assert.equal(change([{text:"Downloads "},{text:"Download Python 3",role:"link"},{text:"Latest releases"}]),"Latest releases")
+  assert.equal(change([{text:"Downloads"},{text:"search term",role:"input"}]),undefined)
+  assert.equal(visibleChange([],[{text:"Result for Kyoto"}],{kind:"type",text:"Kyoto"}),undefined)
+  assert.equal(change([{text:"提醒已设为 18:30"}]),"提醒已设为 18:30")
+})
+
+test("A named navigation hint uses the actual ID, ignores duplicates and never supplies an example ID",()=>{
+  const {namedNavigation,systemText}=require("../dist/core/intent")
+  const link={id:31,role:"link",text:"Ferry tickets"}
+  const item={id:42,role:"button",text:"明天的船票"}
+  const options=[link,item]
+  assert.deepEqual(namedNavigation("Open Ferry tickets and tell me the fare",options),{kind:"click",label:31})
+  assert.deepEqual(namedNavigation("请帮我找到明天的船票，再看一下发船时间。",options),{kind:"click",label:42})
+  assert.deepEqual(namedNavigation("Where are my ferry tickets?",options),{kind:"point",label:31})
+  assert.deepEqual(namedNavigation("请问明天的船票在哪里？",options),{kind:"point",label:42})
+  assert.equal(namedNavigation("Open Ferry tickets",options.concat({...link,id:32})),undefined)
+  assert.equal(namedNavigation("Open Ferry tickets",[{...link,role:"input"}]),undefined)
+  assert.equal(namedNavigation("Open Ferry tickets",[{...link,text:"Ferry ticket"}]),undefined)
+  assert.equal(namedNavigation("Open Ferry tickets without clicking",options),undefined)
+  assert.equal(namedNavigation("不要打开明天的船票",options),undefined)
+  assert.equal(namedNavigation("Open Delete",[{...item,text:"Delete"}]),undefined)
+  assert.doesNotMatch(systemText("zh",false),/"label":\d/)
+})
+
+test("A request for a location or a no-click instruction never offers an unrelated click",async()=>{
+  const {worker,calls}=session()
+  await worker.capture("1:1")
+  for(const instruction of ["Where is Downloads?","Downloads 在哪里","Don't click Downloads","请不要点击 Settings"])
+    await assert.rejects(worker.plan({...query,instruction},"en",click),/mismatch/)
+  assert.deepEqual(calls,[])
+})
+
+test("A result check cannot produce another action ticket after a single direct command",async()=>{
+  const {worker}=session()
+  await worker.capture("1:1")
+  const plan=await worker.plan(query,"en",click)
+  assert.equal(plan.last,true)
+  await worker.execute(plan.ticket)
+  await worker.capture("1:1")
+  const report={...query,completed:["click"],report:true}
+  await assert.rejects(worker.plan({...query,report:true},"en",click),/badText/)
+  await assert.rejects(worker.plan(report,"en",click),/reportFailed/)
+  await assert.rejects(worker.execute(plan.ticket),/refresh/)
+  const result=await worker.plan(report,"en",async prompt=>{
+    assert.match(prompt.system,/Report only/)
+    return "The Downloads screen is visible."
+  })
+  assert.equal(result.kind,"answer")
+  await assert.rejects(worker.execute(result.ticket),/refresh/)
+})
+test("Each explicit step constrains a small model separately, including the final key",async()=>{
+  const {worker}=session()
+  const done=[]
+  for(const expected of ["click","type","press"]) {
+    await worker.capture("1:1")
+    const plan=await worker.plan({...query,instruction:"Click Downloads then type Milan then press Enter",completed:done},
+      "en",async prompt=>{
+        const requested=JSON.parse(prompt.user).requiredAction
+        assert.equal(requested.kind,expected)
+        return JSON.stringify(requested)
+      })
+    assert.equal(!!plan.last,expected==="press")
+    await worker.execute(plan.ticket)
+    done.push(expected)
   }
 })

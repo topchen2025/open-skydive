@@ -13,8 +13,9 @@ using System.Windows.Automation;
 using System.Windows.Forms;
 
 sealed class Reject(string code) : Exception(code);
+record FieldBox(double x, double y, double w, double h);
 record Request(string op, string? id, int host, string? stamp, string? language,
-               double? x, double? y, string? direction, string? text, bool? foreground);
+               double? x, double? y, string? direction, string? text, bool? foreground, FieldBox? field, string? name, string? key);
 
 static class Bridge
 {
@@ -161,8 +162,36 @@ static class Bridge
         return new {idle,selected};
     }
 
-    static object Voice(string? language) {
+    // The escape-only observer never consumes an application keystroke.
+    static void Escape(int host) {
+        using var parent=System.Diagnostics.Process.GetProcessById(host);
+        long previous=-2000;
+        bool down=GetAsyncKeyState(27)<0;
+        Emit(new {ready=true});
+        while (!parent.HasExited) {
+            bool current=GetAsyncKeyState(27)<0;
+            if (current && !down) {
+                long now=Environment.TickCount64;
+                if (now-previous<=1000) { Emit(new {stop=true}); previous=-2000; }
+                else previous=now;
+            }
+            down=current;
+            System.Threading.Thread.Sleep(8);
+        }
+    }
+
+    static void Emit(object data) {
+        Console.WriteLine(JsonSerializer.Serialize(data));
+        Console.Out.Flush();
+    }
+
+    static object Voice(string? language,bool continuous,int host) {
         try {
+            // Release the audio device even if the caller was force-quit.
+            using var parent=System.Diagnostics.Process.GetProcessById(host);
+            parent.Exited+=(_,_)=>Environment.Exit(0);
+            parent.EnableRaisingEvents=true;
+            if (parent.HasExited) throw new Reject("cancelled");
             var culture = new CultureInfo(language=="zh" ? "zh-CN" : "en-US");
             var info = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(r => r.Culture.Equals(culture));
             if (info==null) throw new Reject("noVoice");
@@ -171,10 +200,23 @@ static class Bridge
             engine.SpeechHypothesized += (_,e) => {
                 var text=e.Result.Text;
                 if (!string.IsNullOrWhiteSpace(text))
-                    Console.WriteLine(JsonSerializer.Serialize(new { partial=text }));
+                    if (continuous) Emit(new {text,final=false}); else Emit(new {partial=text});
             };
             engine.EndSilenceTimeout=TimeSpan.FromMilliseconds(950);
             engine.SetInputToDefaultAudioDevice();
+            if (continuous) {
+                var stopped=new System.Threading.Tasks.TaskCompletionSource<bool>();
+                engine.SpeechRecognized += (_,e) => {
+                    if (!string.IsNullOrWhiteSpace(e.Result.Text)) Emit(new {text=e.Result.Text,final=true});
+                };
+                engine.SpeechRecognitionRejected += (_,_) => stopped.TrySetResult(false);
+                engine.RecognizeCompleted += (_,e) => stopped.TrySetResult(e.Error==null);
+                engine.RecognizeAsync(RecognizeMode.Multiple);
+                Emit(new {ready=true});
+                if (!stopped.Task.Wait(TimeSpan.FromSeconds(90))) engine.RecognizeAsyncCancel();
+                else if (!stopped.Task.Result) throw new Reject("noVoice");
+                return new {end=true};
+            }
             var result = engine.Recognize(TimeSpan.FromSeconds(14));
             if (result==null || result.Text.Length==0) throw new Reject("noVoice");
             return new {text=result.Text};
@@ -218,24 +260,65 @@ static class Bridge
         if (GetForegroundWindow()!=win.handle || !Windows(host).Contains(win)) throw new Reject("refresh");
     }
 
+    static bool SameInput(Window win,AutomationElement element,FieldBox field) {
+        var info=element.Current;
+        var box=info.BoundingRectangle;
+        return info.ProcessId==win.pid && info.ControlType==ControlType.Edit && !info.IsPassword &&
+            info.IsEnabled && !info.IsOffscreen && !box.IsEmpty &&
+            Math.Abs((box.Left-win.rect.Left)/win.rect.Width-field.x)<0.005 &&
+            Math.Abs((box.Top-win.rect.Top)/win.rect.Height-field.y)<0.005 &&
+            Math.Abs(box.Width/win.rect.Width-field.w)<0.005 && Math.Abs(box.Height/win.rect.Height-field.h)<0.005;
+    }
+
     static void Act(Window win,Request req) {
         double x=req.x??0.5, y=req.y??0.5;
         if (req.stamp!=win.stamp || !(x>0 && x<1 && y>0 && y<1)) throw new Reject("refresh");
         Focus(win,req.host);
-        if (req.op=="type") {
-            if (string.IsNullOrEmpty(req.text) || req.text.Length>500 || req.text.Any(char.IsControl))
-                throw new Reject("badText");
+        if (req.op is "type" or "press") {
             var element=AutomationElement.FocusedElement;
             if (element==null || element.Current.ProcessId!=win.pid || element.Current.IsPassword ||
                 !element.Current.HasKeyboardFocus || !element.Current.IsEnabled ||
                 (element.Current.ControlType!=ControlType.Edit && element.Current.ControlType!=ControlType.Document))
                 throw new Reject("notEditable");
+            if (req.op=="press") {
+                if (element.Current.ControlType!=ControlType.Edit) throw new Reject("notEditable");
+                ushort code=req.key switch {
+                    "Enter"=>13,"Tab"=>9,"Left"=>37,"Up"=>38,"Right"=>39,"Down"=>40,
+                    _=>throw new Reject("invalidPlan")
+                };
+                Input KeyEvent(bool up) => new() {
+                    kind=1,payload=new Payload { key=new Key { code=code,flags=(up?2u:0u)|(code>=37?1u:0u) } }
+                };
+                Send(win,[KeyEvent(false),KeyEvent(true)]);
+                return;
+            }
+            if (string.IsNullOrEmpty(req.text) || req.text.Length>500 || req.text.Any(char.IsControl))
+                throw new Reject("badText");
+            if (req.field is {} field) {
+                if (!SameInput(win,element,field) ||
+                    !element.TryGetCurrentPattern(ValuePattern.Pattern,out var pattern) ||
+                    pattern is not ValuePattern value || value.Current.IsReadOnly || value.Current.Value.Length!=0)
+                    throw new Reject("notEditable");
+            }
             Send(win,req.text.SelectMany(c=>new[]{Unicode(c,false),Unicode(c,true)}).ToArray());
             return;
         }
         var p=new Point(win.rect.Left+(int)(x*win.rect.Width),win.rect.Top+(int)(y*win.rect.Height));
         if (GetAncestor(WindowFromPoint(p),2)!=win.handle) throw new Reject("refresh");
         if (req.op=="point") { Highlight(p); return; }
+        if (req.op=="click" && req.field is {} expected) {
+            var el=AutomationElement.FromPoint(new System.Windows.Point(p.X,p.Y));
+            for (int i=0; i<6 && el!=null; i++,el=TreeWalker.ControlViewWalker.GetParent(el)) {
+                if (!SameInput(win,el,expected)) continue;
+                el.SetFocus();
+                for (int check=0; check<10 && GetForegroundWindow()==win.handle; check++) {
+                    if (el.Current.HasKeyboardFocus) return;
+                    System.Threading.Thread.Sleep(50);
+                }
+                break;
+            }
+            throw new Reject("notEditable");
+        }
         if (!SetCursorPos(p.X,p.Y) || GetAncestor(WindowFromPoint(Cursor.Position),2)!=win.handle || Cursor.Position!=p)
             throw new Reject("refresh");
         switch(req.op) {
@@ -252,7 +335,9 @@ static class Bridge
         object result;
         try {
             var req = JsonSerializer.Deserialize<Request>(Console.In.ReadToEnd()) ?? throw new Reject("invalidPlan");
-            if (req.op=="voice") result=Voice(req.language);
+            if (req.op=="escape") { Escape(req.host); return; }
+            if (req.op=="talk") { Voice(req.language,true,req.host); return; }
+            if (req.op=="voice") result=Voice(req.language,false,req.host);
             else if (req.op=="attention") result=Attention(req);
             else {
                 var windows=Windows(req.host);
@@ -270,6 +355,11 @@ static class Bridge
                         if (front!=win.handle) Focus(win,req.host);
                     }
                     if (req.op=="capture" || req.op=="check") result=Capture(win,req.op=="check");
+                    else if (req.op=="activate") {
+                        if (req.name!=win.name) throw new Reject("refresh");
+                        Focus(win,req.host);
+                        result=new {ok=true};
+                    }
                     else if (req.op=="locate") {
                         if (req.stamp!=win.stamp) throw new Reject("refresh");
                         SetForegroundWindow(win.handle);

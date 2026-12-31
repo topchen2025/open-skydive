@@ -4,7 +4,8 @@ import { pathToFileURL } from "node:url"
 import { Session } from "../core/session"
 import { Issue } from "../core/intent"
 import { complete, listModels, validate } from "../core/providers"
-import type { API, Controls } from "../core/types"
+import { talk } from "../core/talk"
+import type { API, Box, Controls } from "../core/types"
 import { Desktop, closeOCR } from "./driver"
 import { Site, siteId } from "./site"
 import { Config } from "./config"
@@ -15,13 +16,14 @@ const driver = new Desktop()
 let site:Site
 const workspace = new Session({
   capture:(id,signal)=>(id===siteId?site:driver).capture(id,signal),
-  act:(frame,action,signal)=>(frame.target.id===siteId?site:driver).act(frame,action,signal)
+  act:(frame,action,signal,field,quiet)=>(frame.target.id===siteId?site:driver).act(frame,action,signal,field,quiet)
 })
 let win: BrowserWindow
 let config: Config
 let layout: WindowTools
 let voice=new AbortController()
 let wakeKey=""
+let handsFree=false
 
 function activate(key:Controls["key"]) {
   const combo="CommandOrControl+Shift+"+key
@@ -36,19 +38,94 @@ function activate(key:Controls["key"]) {
 }
 
 function mute() {
+  handsFree=false
   voice.abort()
   voice=new AbortController()
 }
 
-function register<K extends Exclude<keyof API,"onEvent">>(key:K, fn:(...args:Parameters<API[K]>)=>unknown) {
+function interrupt() {
+  if (!win || win.isDestroyed()) return
+  mute()
+  layout.dismiss()
+  layout.disarm()
+  workspace.cancel()
+  win.webContents.send("event","stop")
+}
+
+// Listen for a double Escape only during work. The native observer is shared
+// across adjacent steps and leaves Escape available to the foreground app.
+const interruptible=new Set(["watch","talk","listen","plan","execute","observe","capture","nextStep","test","listModels","targets","annotate"])
+let escape:AbortController|undefined,active=0,release:NodeJS.Timeout|undefined
+let stopReady=Promise.resolve(false)
+function watchStop() {
+  active++
+  clearTimeout(release)
+  if (!escape) {
+    const watch=new AbortController()
+    escape=watch
+    stopReady=new Promise(resolve=>{
+      // The first OS launch of a helper can take longer than a countdown.
+      const timer=setTimeout(()=>watch.abort(),5000)
+      const ready=()=>{ clearTimeout(timer); resolve(true) }
+      void driver.escape(watch.signal,interrupt,ready).catch(()=>{}).finally(()=>{
+        clearTimeout(timer)
+        resolve(false)
+        if (escape!==watch) return
+        escape=undefined
+        if (handsFree) interrupt()
+      })
+    })
+  }
+  return ()=>{
+    if (--active===0) release=setTimeout(()=>{
+      escape?.abort()
+      escape=undefined
+    },1200).unref()
+  }
+}
+
+async function quiet(target:string,signal:AbortSignal) {
+  const elapsed=layout.timeSinceAction
+  if (elapsed===undefined || win.isMinimized() || !await driver.quiet(target,elapsed,signal)) return false
+  signal.throwIfAborted()
+  return layout.timeSinceAction!==undefined && win.isVisible() && !win.isMinimized()
+}
+
+async function perform(ticket:string,field?:Box,automatic=false,more=false) {
+  layout.dismiss()
+  const pinned=win.isAlwaysOnTop()
+  if (pinned) win.setAlwaysOnTop(false)
+  try {
+    await workspace.execute(ticket,field,automatic?quiet:undefined)
+    if (more || config.controls.refocus) layout.afterAction()
+    else layout.disarm()
+  } finally { if (pinned && !win.isDestroyed()) win.setAlwaysOnTop(true) }
+}
+
+function register<K extends Exclude<keyof API,"onEvent"|"onFrame"|"onTalk">>(key:K, fn:(...args:Parameters<API[K]>)=>unknown) {
   ipcMain.handle(key,async(event,...args)=>{
     if (event.senderFrame!==win.webContents.mainFrame || event.senderFrame.url!==pathToFileURL(page).href)
       return {ok:false,error:"blocked"}
-    try { return {ok:true,value:await fn(...args as Parameters<API[K]>)} }
+    if (handsFree && !["compact","compactSize","windowAction","settings","pin"].includes(key)) mute()
+    const done=interruptible.has(key)?watchStop():undefined
+    try {
+      const watch=escape
+      const auto=key==="talk" || key==="execute" && args[1]===true || key==="nextStep" && args[1]!==0
+      if (auto) {
+        const signal=workspace.signal
+        if (!await stopReady || !watch || watch.signal.aborted || watch!==escape) throw new Issue("stopUnavailable")
+        signal.throwIfAborted()
+      }
+      const value=await fn(...args as Parameters<API[K]>)
+      // Let a cold start overlap capture. Manual use still works if the
+      // second shortcut is unavailable.
+      if (key==="capture" && watch===escape) await stopReady
+      return {ok:true,value}
+    }
     catch (e) {
       return {ok:false,error:e instanceof Issue ? e.message :
         e instanceof Error && e.name==="AbortError" ? "cancelled" : "unknown"}
-    }
+    } finally { done?.() }
   })
 }
 
@@ -85,7 +162,24 @@ function handlers() {
     const items=await driver.targets(workspace.cancel())
     return site.target?[site.target,...items]:items
   })
-  register("capture",id=>{ layout.dismiss(); return workspace.capture(id) })
+  register("capture",async(id,activateName)=>{
+    layout.dismiss()
+    if (activateName!==undefined) {
+      const signal=workspace.cancel(true)
+      if (id===siteId) {
+        if (!site.target || site.target.name!==activateName) throw new Issue("refresh")
+        site.placement()
+      } else await driver.activate(id,activateName,signal)
+      signal.throwIfAborted()
+      layout.afterAction()
+    }
+    const frame=await workspace.capture(id)
+    if (activateName!==undefined && frame.target.name!==activateName) {
+      workspace.cancel(true)
+      throw new Issue("refresh")
+    }
+    return frame
+  })
   register("watch",async token=>{
     if (!win.isVisible() || win.isMinimized()) throw new Issue("refresh")
     const {id,signal}=workspace.startWatch(token)
@@ -121,13 +215,10 @@ function handlers() {
     const target=workspace.current(token).target.id
     const signal=workspace.signal
     if (ms!==0 && !await layout.countdown(ms,signal)) return false
-    const elapsed=layout.timeSinceAction
-    if (elapsed===undefined || win.isMinimized() || !await driver.quiet(target,elapsed,signal)) return false
-    signal.throwIfAborted()
-    if (layout.timeSinceAction===undefined || win.isMinimized()) return false
+    if (!await quiet(target,signal)) return false
     // A fresh step that requires the user should not hide behind the target.
     // Keep the target in front while an explicitly approved sequence runs.
-    if (ms===0) show()
+    if (ms===0) { layout.disarm(); show() }
     return true
   })
   register("annotate",(token,ticket)=>{
@@ -138,6 +229,46 @@ function handlers() {
     return layout.annotate(async signal=>id===siteId?site.placement():driver.placement(id,frame.stamp,signal),
       config.language,point)
   })
+  register("talk",async(token,id)=>{
+    if (typeof id!=="string" || !id || id.length>60 || win.isMinimized() || !win.isVisible() || !config.interrupt)
+      throw new Issue("noControl")
+    const target=workspace.current(token).target.id
+    mute()
+    handsFree=true
+    const signal=voice.signal
+    workspace.cancel()
+    layout.dismiss()
+    const close=()=>{ if (!signal.aborted) mute() }
+    win.once("minimize",close)
+    win.once("hide",close)
+    win.once("unresponsive",close)
+    try {
+      return await talk({
+        session:workspace,target,language:config.language,signal,
+        listen:(stop,heard)=>driver.talk(config.language,stop,heard),
+        watch:(stop,firstFrame)=>{
+          const send=(image:string)=>{
+            if (stop.aborted || win.isDestroyed()) return
+            win.webContents.send("preview",id,image)
+            firstFrame()
+          }
+          return target===siteId?site.watch(stop,send):driver.watch(target,stop,send)
+        },
+        update:event=>{ if (!signal.aborted && !win.isDestroyed()) win.webContents.send("talk-update",id,event) },
+        ready:()=>layout.afterAction(),
+        quiet:async stop=>await layout.countdown(config.controls.pace,stop) && quiet(target,stop),
+        perform:async(ticket,field)=>{
+          await perform(ticket,field,true,true)
+          if (config.controls.refocus && !signal.aborted && await quiet(target,signal)) show()
+        }
+      })
+    } finally {
+      win.off("minimize",close)
+      win.off("hide",close)
+      win.off("unresponsive",close)
+      if (!signal.aborted) mute()
+    }
+  })
   register("mute",mute)
   register("listen",language=>{
     mute()
@@ -147,16 +278,18 @@ function handlers() {
     })
   })
   register("selectPoint",(...args)=>workspace.selectPoint(...args))
-  register("plan",query=>workspace.plan(query,config.language,
-    (prompt,signal)=>complete(config.current,config.secret,prompt,signal)))
-  register("execute",async ticket=>{
-    layout.dismiss()
-    const pinned=win.isAlwaysOnTop()
-    if (pinned) win.setAlwaysOnTop(false)
-    try { await workspace.execute(ticket); layout.afterAction() }
-    finally { if (pinned && !win.isDestroyed()) win.setAlwaysOnTop(true) }
+  register("plan",query=>{
+    if (query?.follow) {
+      const {id,model,endpoint,local}=config.current
+      const approved=query.follow
+      if (!local || approved.id!==id || approved.model!==model || approved.endpoint!==endpoint ||
+          !query.completed?.length || query.omit?.length || win.isMinimized() || !win.isVisible())
+        throw new Issue("blocked")
+    }
+    return workspace.plan(query,config.language,(prompt,signal)=>complete(config.current,config.secret,prompt,signal))
   })
-  register("cancel",clear=>{ layout.dismiss(); workspace.cancel(clear) })
+  register("execute",(ticket,automatic,more)=>perform(ticket,undefined,automatic===true,more===true))
+  register("cancel",clear=>{ layout.disarm(); layout.dismiss(); workspace.cancel(clear) })
   register("pin",on=>{ if (!layout.floating) win.setAlwaysOnTop(on===true) })
 }
 
@@ -184,7 +317,7 @@ function create() {
   win.webContents.on("will-navigate",e=>e.preventDefault())
   win.webContents.on("render-process-gone",()=>{mute();layout.dismiss();workspace.cancel(true)})
   win.once("ready-to-show",()=>win.show())
-  win.once("close",()=>{mute();layout.dismiss();workspace.cancel(true);site.close()})
+  win.once("close",()=>{mute();escape?.abort();layout.disarm();layout.dismiss();workspace.cancel(true);site.close()})
   void win.loadFile(page)
 }
 
@@ -205,13 +338,7 @@ else {
     config = new Config()
     try { activate(config.controls.key) } catch { config.shortcut="" }
     nativeTheme.themeSource=config.controls.theme
-    if (globalShortcut.register("CommandOrControl+Shift+.",()=>{
-      if (!win || win.isDestroyed()) return
-      mute()
-      layout.dismiss()
-      workspace.cancel()
-      win.webContents.send("event","stop")
-    })) config.interrupt=process.platform==="darwin"?"⇧ ⌘ .":"Ctrl Shift ."
+    if (globalShortcut.register("CommandOrControl+Shift+.",interrupt)) config.interrupt=process.platform==="darwin"?"⇧ ⌘ .":"Ctrl Shift ."
     site=new Site(existing=>{show();win.webContents.send("event",existing?"existing":"browser")},()=>config.language)
     handlers()
     create()

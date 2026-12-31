@@ -110,6 +110,7 @@ export function setupPreferences(api:API,ui:PreferencesView) {
     const prefix=settings.platform==="darwin"?"⇧ ⌘ ":"Ctrl Shift "
     select("wakeKey").replaceChildren(...["Space","K","J"].map(key=>new Option(prefix+key,key)))
     select("wakeKey").value=reset?"Space":cfg.key
+    input("refocus").checked=!reset && cfg.refocus
     select("pace").value=reset?"1350":String(cfg.pace)
     select("speechMode").value=reset?"dictate":cfg.voice
     select("theme").value=reset?"system":cfg.theme
@@ -118,6 +119,7 @@ export function setupPreferences(api:API,ui:PreferencesView) {
   async function customize() {
     const controls:Controls={
       key:select("wakeKey").value as Controls["key"],
+      refocus:input("refocus").checked,
       pace:Number(select("pace").value), voice:select("speechMode").value as Controls["voice"],
       theme:select("theme").value as Controls["theme"],instructions:input("instructions").value.trim()
     }

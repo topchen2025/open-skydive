@@ -8,6 +8,7 @@ const { _electron } = require("playwright")
 const profile = mkdtempSync(path.join(tmpdir(),"skydive-test-"))
 const received=[]
 const queries=[]
+const requested=Promise.withResolvers()
 let pageLoads=0
 const site = http.createServer((req,res)=>{
   if(req.url.endsWith("/models")){
@@ -30,7 +31,14 @@ const site = http.createServer((req,res)=>{
         return
       }
       const prompt=text==="OK"?{}:JSON.parse(text)
-      const action=prompt.instruction==="Mark the heading and explain" && !prompt.completed?
+      if (prompt.instruction==="Take your time") {
+        requested.resolve(()=>res.end(JSON.stringify({choices:[{message:{content:"Late reply"}}]})))
+        return
+      }
+      if (prompt.instruction==="Unavailable provider") { res.writeHead(503);return res.end() }
+      const action=prompt.instruction==="Click Route" && prompt.requiredAction ? prompt.requiredAction :
+          prompt.instruction==="Repeat the same step" ||
+          prompt.instruction==="Mark the heading and explain" && !prompt.completed?
         {kind:"point",label:prompt.labels[0].id}:{kind:"answer",message:"Test reply"}
       res.writeHead(200,{"Content-Type":"application/json"})
       res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(action)}}]}))
@@ -341,12 +349,15 @@ async function test() {
     await main.selectOption("#theme","dark")
     await main.selectOption("#pace","2400")
     await main.selectOption("#speechMode","session")
+    assert.equal(await main.isChecked("#refocus"),false)
+    await main.check("#refocus")
     await main.fill("#instructions","Explain each step.")
     await main.click("#apply")
     await main.locator("#preferences").waitFor({state:"hidden"})
     assert.equal(await main.locator("html").getAttribute("data-theme"),"dark")
     const saved=await main.evaluate(async()=> (await window.sky.settings()).value.controls)
     assert.equal(saved.pace,2400)
+    assert.equal(saved.refocus,true)
     assert.equal(saved.instructions,"Explain each step.")
     // Test the dictation UI with controlled audio events, never a live microphone.
     await app.evaluate(({ipcMain})=>{
@@ -391,6 +402,123 @@ async function test() {
     assert.equal(received.length,5)
     assert.equal(pageLoads,1)
     console.log("✓ Live view runs during simulated dictation, stops for review and accepts spoken stop")
+    await main.selectOption("#mode","text")
+    await main.fill("#input","Take your time")
+    await main.press("#input","Enter")
+    await main.click("#approve")
+    const respond=await requested.promise
+    await main.locator("body.steering").waitFor()
+    await main.fill("#input","Find Trip confirmed")
+    await wait()
+    respond()
+    await main.waitForTimeout(250)
+    assert.equal(await main.inputValue("#input"),"Find Trip confirmed")
+    assert.equal(await main.isVisible("#plan"),false)
+    assert.equal(await main.isVisible("#review"),false)
+    assert.equal(received.length,6)
+    await main.fill("#input","Unavailable provider")
+    await main.press("#input","Enter")
+    await main.click("#approve")
+    await main.locator("#notice.error").waitFor()
+    assert.equal(await main.inputValue("#input"),"Unavailable provider")
+    await main.selectOption("#mode","local")
+    await main.click("#refresh")
+    await wait()
+    await main.fill("#input","Find Trip confirmed then scroll down")
+    await main.press("#input","Enter")
+    await main.click("#confirm")
+    await main.waitForTimeout(130)
+    await main.fill("#input","Find Trip confirmed")
+    await wait()
+    await main.waitForTimeout(650)
+    assert.equal(await main.isVisible("#plan"),false)
+    assert.equal(await main.inputValue("#input"),"Find Trip confirmed")
+    assert.equal(await main.isVisible("#shot"),false)
+    await main.press("#input","Enter")
+    await main.locator("#confirm:visible").waitFor()
+    assert.match(await main.innerText("#headline"),/Trip confirmed/)
+    assert.equal(await main.isVisible("#shot"),true)
+    await main.click("#cancel")
+    console.log("✓ Live edits supersede slow model replies and pending sequences. Failures retain the draft")
+    const guided=async(label,local)=>{
+      await main.selectOption("#mode","text")
+      await main.fill("#input",label)
+      await main.press("#input","Enter")
+      assert.equal(await main.innerText("#approve"),"Send once")
+      assert.equal(await main.isChecked("#guide"),false)
+      await main.check("#guide")
+      assert.equal(await main.innerText("#approve"),local?"Start task":"Send once")
+      await main.click("#approve")
+      await main.locator("#confirm:visible").waitFor()
+      await main.click("#confirm")
+    }
+    const before=received.length
+    await guided("Mark the heading and explain",false)
+    await main.locator("#review").waitFor()
+    assert.equal(received.length,before+1,"Automatic preview cannot send another custom endpoint request")
+    assert.match(await main.innerText("#summary"),/Previous actions · point/)
+    await main.click("#review .close")
+    await main.click("#settings")
+    await main.selectOption("#provider","lmstudio")
+    await main.fill("#url",address+"/v1")
+    await main.fill("#model","test-model")
+    await main.click("#save")
+    await main.locator("#preferences").waitFor({state:"hidden"})
+    if (await main.evaluate(async()=>!!(await window.sky.settings()).value.interrupt)) {
+      await guided("Mark the heading and explain",true)
+      await main.locator("#detail").filter({hasText:"Test reply"}).waitFor()
+      assert.equal(received.length,before+3)
+      assert.deepEqual(JSON.parse(received.at(-1).messages[1].content).completed,["point"])
+      assert.equal(await main.isVisible("#confirm"),false)
+      await guided("Repeat the same step",true)
+      await main.locator("#notice").filter({hasText:"repeated a step"}).waitFor()
+      assert.equal(await main.isVisible("#confirm"),false)
+      assert.equal(received.length,before+5)
+      assert.equal(await main.inputValue("#input"),"Repeat the same step")
+      console.log("✓ Scoped local follow-ups, repeated-step stop and per-request review for custom endpoints")
+    }
+    await main.selectOption("#mode","local")
+    const fixture=code=>app.evaluate(({webContents},code)=>{
+      const view=webContents.getAllWebContents().find(w=>w.getURL().startsWith("http://127.0.0.1"))
+      return view.executeJavaScript(code)
+    },code)
+    if (await main.evaluate(async()=>!!(await window.sky.settings()).value.interrupt)) {
+      await fixture(`document.body.innerHTML='<button>Route</button><h1>Choose a trip</h1>';
+        document.querySelector('button').onclick=()=>document.querySelector('h1').textContent='Lake Como'
+        true`)
+      await main.click("#refresh")
+      await wait()
+      const count=received.length
+      await guided("Click Route",true)
+      await main.locator("#notice").filter({hasText:"New on screen · Lake Como"}).waitFor()
+      await main.waitForTimeout(450)
+      assert.equal(received.length,count+1)
+      assert.equal(await main.isVisible("#confirm"),false)
+      await main.bringToFront()
+      await main.selectOption("#mode","local")
+      console.log("✓ A direct text task reported the new heading locally without an extra model request")
+    }
+    await fixture(`document.body.innerHTML='<form><input id=destination placeholder="Destination"><input type=search id=query placeholder="Search trips"><button>Look up</button></form><output></output>';
+      document.querySelector('form').onsubmit=e=>{e.preventDefault();document.querySelector('output').textContent+=document.querySelector('#query').value}
+      true`)
+    await main.click("#refresh")
+    await wait()
+    await act("Click Destination")
+    await act("Press Tab")
+    assert.equal(await fixture("document.activeElement.id"),"query")
+    await act("Type Milano")
+    await begin("Press Enter")
+    assert.equal(await main.innerText("#headline"),"Press Enter")
+    assert.equal(await fixture("document.querySelector('output').textContent"),"")
+    await main.click("#confirm")
+    await wait()
+    assert.equal(await fixture("document.querySelector('output').textContent"),"Milano")
+    await main.bringToFront()
+    await fixture("document.querySelector('#query').onkeydown=e=>e.preventDefault();true")
+    await act("按回车")
+    assert.equal(await fixture("document.querySelector('output').textContent"),"Milano")
+    console.log("✓ Reviewed Tab moved focus and Enter submitted exactly once in the private browser")
+    assert.deepEqual(errors,[])
     if(process.platform==="darwin"){
       await app.evaluate(({ipcMain,shell})=>{
         ipcMain.removeHandler("capture")

@@ -10,7 +10,7 @@ const api:API = {
   site:()=>ipcRenderer.invoke("site"),
   targets:()=>ipcRenderer.invoke("targets"),
   openPrivacy:pane=>ipcRenderer.invoke("openPrivacy",pane),
-  capture:id=>ipcRenderer.invoke("capture",id),
+  capture:(...args)=>ipcRenderer.invoke("capture",...args),
   watch:token=>ipcRenderer.invoke("watch",token),
   onFrame:callback=>{ipcRenderer.on("preview",(_,token,image)=>callback(token,image))},
   observe:token=>ipcRenderer.invoke("observe",token),
@@ -21,10 +21,12 @@ const api:API = {
   annotate:(...args)=>ipcRenderer.invoke("annotate",...args),
   selectPoint:(...args)=>ipcRenderer.invoke("selectPoint",...args),
   plan:query=>ipcRenderer.invoke("plan",query),
-  execute:ticket=>ipcRenderer.invoke("execute",ticket),
+  execute:(...args)=>ipcRenderer.invoke("execute",...args),
   cancel:clear=>ipcRenderer.invoke("cancel",clear),
   mute:()=>ipcRenderer.invoke("mute"),
   listen:lang=>ipcRenderer.invoke("listen",lang),
+  talk:(token,id)=>ipcRenderer.invoke("talk",token,id),
+  onTalk:callback=>{ipcRenderer.on("talk-update",(_,id,event)=>callback(id,event))},
   pin:on=>ipcRenderer.invoke("pin",on),
   onEvent:callback=>{ipcRenderer.on("event",(_,value,detail)=>callback(value,detail))}
 }

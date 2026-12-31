@@ -5,7 +5,7 @@ import { providers, validate } from "../core/providers"
 import { Issue, validText } from "../core/intent"
 import type { Controls, Language, Profile, Settings } from "../core/types"
 
-const defaults:Controls={key:"Space",pace:1350,instructions:"",voice:"dictate",theme:"system"}
+const defaults:Controls={key:"Space",refocus:false,pace:1350,instructions:"",voice:"dictate",theme:"system"}
 type Store = { controls?:Controls, language:Language, active:string, profiles:Profile[], secrets:Record<string,string> }
 
 export class Config {
@@ -32,7 +32,7 @@ export class Config {
     return validate(this.data.profiles.find(p=>p.id===id) ?? providers.find(p=>p.id===id)!)
   }
 
-  get controls() { return this.data.controls??defaults }
+  get controls() { return {...defaults,...this.data.controls} }
 
   private store(next:Store) {
     fs.writeFileSync(this.file+".tmp",JSON.stringify(next),{mode:0o600})
@@ -42,13 +42,13 @@ export class Config {
   }
 
   customize(options:Controls, activate:(key:Controls["key"])=>void) {
-    const {key,pace,instructions,voice,theme}=options
-    if (!["Space","K","J"].includes(key) || ![750,1350,2400].includes(pace) ||
+    const {key,pace,instructions,voice,theme,refocus}=options
+    if (typeof refocus!=="boolean" || !["Space","K","J"].includes(key) || ![750,1350,2400].includes(pace) ||
         !["dictate","session"].includes(voice) || !["light","dark","system"].includes(theme) ||
         (instructions!=="" && !validText(instructions))) throw new Issue("badProfile")
     const previous=this.controls.key
     if (key!==previous || this.shortcut) activate(key)
-    try { return this.store({...this.data,controls:{key,pace,instructions,voice,theme}}) }
+    try { return this.store({...this.data,controls:{key,pace,instructions,voice,theme,refocus}}) }
     catch (err) { if (key!==previous) activate(previous);throw err }
   }
 

@@ -5,7 +5,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { Issue, cleanLabels } from "../core/intent"
 import type { Driver } from "../core/session"
-import type { Language } from "../core/types"
+import type { Box, Language } from "../core/types"
 import { unchanged, verifyPage } from "../core/guard"
 import { pixels } from "./driver"
 import { webAddress } from "../core/address"
@@ -14,8 +14,7 @@ const toolbar = path.resolve(__dirname,"../ui/browser.html")
 export const siteId = "browser"
 const height = 55
 
-// Runs in a separate, unprivileged JavaScript world. Never reads form values,
-// cookies, browser storage or scripts. Coordinates are relative to the viewport.
+// Runs in an isolated world. No form values leave the page.
 function inspectPage() {
   const width=innerWidth, height=innerHeight
   const fields='input,textarea,select,[contenteditable="true"]'
@@ -72,12 +71,31 @@ function inspectPage() {
       Math.round(left),Math.round(top),Math.round(right),Math.round(bottom)])
   }
   return {
-    labels,editable:editable(active),
+    labels,editable:editable(active),input:active instanceof HTMLInputElement && editable(active),
     stamp:JSON.stringify({
       page:JSON.stringify([location.href,performance.timeOrigin,scrollX,scrollY,width,height]),
       active:[active?.tagName,active?.id,active?.getAttribute("name")],targets:signature
     })
   }
+}
+
+// Focusing a search field should never click a button or move the pointer.
+// Recheck the exact visible input at insertion time, in the same browser task.
+function searchInput(field:Box,text?:string) {
+  const x=(field.x+field.w/2)*innerWidth, y=(field.y+field.h/2)*innerHeight
+  const hit=document.elementFromPoint(x,y)
+  if (!(hit instanceof HTMLInputElement) || !["text","search"].includes(hit.type) ||
+      hit.matches(":disabled,[readonly],[aria-disabled=true]") ||
+      /password|one-time-code|cc-|transaction/i.test(hit.autocomplete)) return false
+  const b=hit.getBoundingClientRect()
+  if (Math.abs(b.x/innerWidth-field.x)>=.005 || Math.abs(b.width/innerWidth-field.w)>=.005 ||
+      Math.abs(b.y/innerHeight-field.y)>=.005 || Math.abs(b.height/innerHeight-field.h)>=.005) return false
+  if (text===undefined) hit.focus({preventScroll:true})
+  else {
+    if (document.activeElement!==hit || hit.value.length || !document.hasFocus()) return false
+    if (!document.execCommand("insertText",false,text)) return false
+  }
+  return document.activeElement===hit
 }
 
 function markPoint(x:number,y:number) {
@@ -272,15 +290,23 @@ export class Site implements Driver {
       width:snap.width,height:snap.height,labels:cleanLabels(snap.labels)}
   }
 
-  async act(...[frame,action,signal]:Parameters<Driver["act"]>) {
+  async act(...[frame,action,signal,field,quiet]:Parameters<Driver["act"]>) {
     if(!this.frame || !this.view || !this.ready) throw new Issue("refresh")
     const wc=this.view.webContents
     this.frame.show()
     wc.focus()
     const state=await this.inspect()
+    if (quiet && !await quiet(frame.target.id,signal)) throw new Issue("takeover")
     signal.throwIfAborted()
     if (!wc.isFocused() || !verifyPage(frame.stamp,state.stamp,action) ||
         !unchanged(pixels(frame.image),pixels(state.image),action,"label" in action && !!action.label)) throw new Issue("refresh")
+    if (field && (action.kind==="click" || action.kind==="type")) {
+      const {x,y,w,h}=field
+      const params=JSON.stringify([{x,y,w,h},...action.kind==="type"?[action.text]:[]])
+      const ok=await wc.executeJavaScriptInIsolatedWorld(1001,[{code:"("+searchInput.toString()+")(..."+params+")"}])
+      if (!ok) throw new Issue("notEditable")
+      return
+    }
     const {width,height}=this.view.getBounds()
     switch(action.kind) {
       case "point":
@@ -295,6 +321,14 @@ export class Site implements Driver {
       case "scroll":
         await wc.sendInputEvent({type:"mouseWheel",x:Math.floor(width/2),y:Math.floor(height/2),
           deltaX:0,deltaY:action.direction==="up"?450:-450,canScroll:true})
+        break
+      case "press":
+        if (!state.input) throw new Issue("notEditable")
+        await wc.sendInputEvent({type:"keyDown",keyCode:action.key})
+        // Chromium's default single-line form submission runs on the
+        // character event, after the page can cancel the keydown.
+        if (action.key==="Enter") await wc.sendInputEvent({type:"char",keyCode:"\r"})
+        await wc.sendInputEvent({type:"keyUp",keyCode:action.key})
         break
       case "type":
         if(!state.editable) throw new Issue("notEditable")

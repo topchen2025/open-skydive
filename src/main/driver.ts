@@ -1,5 +1,7 @@
 import { app, nativeImage, screen } from "electron"
 import { execFile, spawn } from "node:child_process"
+import { createInterface } from "node:readline"
+import type { Heard } from "../core/talk"
 import { randomUUID } from "node:crypto"
 import path from "node:path"
 import type { Worker } from "tesseract.js"
@@ -45,6 +47,32 @@ function call(op:string, args:Record<string,unknown>, signal:AbortSignal, partia
   })
 }
 
+// The voice and Escape helpers emit a line per event. Streaming keeps Stop
+// responsive even while another helper is reading or interacting with a window.
+async function events(op:"talk"|"escape",language:Language,signal:AbortSignal,receive:(data:any)=>void) {
+  signal.throwIfAborted()
+  const child=spawn(executable(),[],{windowsHide:true,stdio:["pipe","pipe","ignore"]})
+  const close=()=>{ if (!child.killed) child.kill() }
+  signal.addEventListener("abort",close,{once:true})
+  child.on("error",()=>child.stdout.destroy())
+  child.stdin.on("error",()=>{})
+  const input=createInterface({input:child.stdout,crlfDelay:Infinity})
+  child.stdin.end(JSON.stringify({op,host:process.pid,language}))
+  try {
+    for await (const line of input) {
+      if (signal.aborted) return
+      if (line.length>14000) throw new Issue("badText")
+      const data=JSON.parse(line)
+      if (data?.error) throw new Issue(data.error)
+      receive(data)
+    }
+  } finally {
+    signal.removeEventListener("abort",close)
+    input.close()
+    close()
+  }
+}
+
 let ocr:Promise<Worker>|undefined
 export function closeOCR() {
   const active = ocr
@@ -80,7 +108,40 @@ export function pixels(image:string) {
   return bitmap.resize({width:128,height:80,quality:"good"}).toBitmap()
 }
 
+// Bind still requests to the same ScreenCaptureKit session as the preview.
+// Only one outstanding read is allowed. Cancellation invalidates its nonce.
+class LiveStills {
+  private pending?:{nonce:string,finish:(data:any)=>void}
+  constructor(readonly id:string,private readonly send:(line:string)=>void) {}
+  read(op:"capture"|"check",args:Record<string,unknown>,signal:AbortSignal):Promise<any> {
+    signal.throwIfAborted()
+    if (this.pending) throw new Issue("refresh")
+    const nonce=randomUUID()
+    return new Promise((resolve,reject)=>{
+      const finish=(data:any)=>{
+        if (this.pending?.nonce!==nonce) return
+        this.pending=undefined
+        clearTimeout(timeout)
+        signal.removeEventListener("abort",cancel)
+        if (data.error) reject(new Issue(data.error))
+        else resolve(data)
+      }
+      const cancel=()=>finish({error:"cancelled"})
+      const timeout=setTimeout(()=>finish({error:"captureFailed"}),20000)
+      this.pending={nonce,finish}
+      signal.addEventListener("abort",cancel,{once:true})
+      this.send(JSON.stringify({...args,id:this.id,host:process.pid,nonce,op})+"\n")
+    })
+  }
+  receive(line:string) {
+    const data=JSON.parse(line)
+    if (this.pending && data.nonce===this.pending.nonce) this.pending.finish(data)
+  }
+  close() { this.pending?.finish({error:"refresh"}) }
+}
+
 export class Desktop implements Driver {
+  private stills?:LiveStills
   private available:Target[] = []
 
   async targets(signal:AbortSignal):Promise<Target[]> {
@@ -95,21 +156,30 @@ export class Desktop implements Driver {
     if (!this.available.some(item=>item.id===id)) throw new Issue("refresh")
     signal.throwIfAborted()
     const child=spawn(executable(),[],{windowsHide:true,stdio:["pipe","pipe","ignore"]})
-    const close=()=>{ if (!child.killed) child.kill() }
+    const stills=windows ? undefined:new LiveStills(id,line=>child.stdin.write(line))
+    this.stills=stills
+    const close=()=>{
+      if (this.stills===stills) this.stills=undefined
+      stills?.close()
+      if (!child.killed) child.kill()
+    }
     signal.addEventListener("abort",close,{once:true})
     child.on("error",()=>child.stdout.destroy())
-    child.stdin.on("error",()=>{})
+    child.stdin.on("error",close)
     const startup=setTimeout(close,12000)
-    child.stdin.end(JSON.stringify({op:"watch",id,host:process.pid}))
+    const start=JSON.stringify({op:"watch",id,host:process.pid})
+    if (windows) child.stdin.end(start)
+    else child.stdin.write(start+"\n")
     let buffer=""
     try {
-      child.stdout.setEncoding("ascii")
+      child.stdout.setEncoding("utf8")
       for await (const chunk of child.stdout) {
         if (signal.aborted) return
         const lines=(buffer+chunk).split("\n")
         buffer=lines.pop()!
-        if (buffer.length>4_000_000) throw new Issue("captureFailed")
+        if (buffer.length>(stills?12_000_000:4_000_000)) throw new Issue("captureFailed")
         for (const line of lines) {
+          if (stills && line.startsWith("{")) { stills.receive(line); continue }
           const jpeg=line.trimEnd()
           if (!jpeg.startsWith("/9j/") || jpeg.length>4_000_000) throw new Issue("captureFailed")
           clearTimeout(startup)
@@ -129,15 +199,34 @@ export class Desktop implements Driver {
     return result.selected===true && Number.isFinite(result.idle) && result.idle>=elapsed
   }
 
+  async escape(signal:AbortSignal,stop:()=>void,ready:()=>void) {
+    await events("escape","en",signal,item=>{
+      if (item.ready===true) ready()
+      else if (item.stop===true) stop()
+    })
+  }
+
+  async talk(language:Language,signal:AbortSignal,heard:(event:Heard)=>void) {
+    await events("talk",language,signal,item=>{
+      if (item.ready===true) heard({ready:true})
+      else if (typeof item.text==="string" && typeof item.final==="boolean") heard({text:item.text,final:item.final})
+      else throw new Issue("noVoice")
+    })
+  }
+
   async listen(language:Language,signal:AbortSignal,partial:(text:string)=>void):Promise<string> {
     const result = await call("voice",{language},signal,partial)
     return result.text
   }
 
+  private read(op:"capture"|"check",args:{id:string,stamp?:string,foreground?:boolean},signal:AbortSignal) {
+    return this.stills?.id===args.id ? this.stills.read(op,args,signal):call(op,args,signal)
+  }
+
   async capture(id:string,signal:AbortSignal) {
     const target = this.available.find(item=>item.id===id)
     if (!target) throw new Issue("refresh")
-    const {image,width,height,stamp,labels,name,controls,foreground} = await call("capture",{id},signal)
+    const {image,width,height,stamp,labels,name,controls,foreground} = await this.read("capture",{id},signal)
     const grid = pixels(image)
     if (!grid.some((v,i)=>i%4!==3 && v>16)) throw new Issue("captureFailed")
     const items = windows ? await recognize(image,width,height,signal) : labels
@@ -146,20 +235,26 @@ export class Desktop implements Driver {
     return {target:current,image,width,height,stamp,foreground,labels:mergeLabels(items,controls),token:randomUUID(),time:Date.now()}
   }
 
+  async activate(id:string,name:string,signal:AbortSignal) {
+    if (!this.available.some(item=>item.id===id && item.name===name)) throw new Issue("refresh")
+    await call("activate",{id,name},signal)
+  }
+
   async placement(id:string,stamp:string,signal:AbortSignal) {
     const rect=await call("locate",{id,stamp},signal)
     return windows?screen.screenToDipRect(null,rect):rect
   }
 
-  async act(...[frame,action,signal]:Parameters<Driver["act"]>) {
+  async act(...[frame,action,signal,field,quiet]:Parameters<Driver["act"]>) {
     const id = frame.target.id
-    const fresh = await call("check",{id,stamp:frame.stamp,foreground:frame.foreground},signal)
+    const fresh = await this.read("check",{id,stamp:frame.stamp,foreground:frame.foreground},signal)
     if (fresh.stamp !== frame.stamp || !unchanged(pixels(frame.image),pixels(fresh.image),action)) {
       throw new Issue("refresh")
     }
+    if (quiet && !await quiet(id,signal)) throw new Issue("takeover")
     signal.throwIfAborted()
-    const args = "x" in action ? {x:action.x,y:action.y} : action.kind === "type" ?
-      {text:action.text} : {direction:action.direction}
+    const args = "x" in action ? {x:action.x,y:action.y,field} : action.kind === "type" ?
+      {text:action.text,field} : action.kind==="press" ? {key:action.key}:{direction:action.direction}
     await call(action.kind,{id,stamp:frame.stamp,...args},signal)
   }
 }

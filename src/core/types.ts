@@ -14,6 +14,7 @@ export type Profile = Pick<Provider, "id" | "model" | "endpoint">
 export type Controls = {
   key:"Space"|"K"|"J"
   pace:number
+  refocus:boolean
   instructions:string
   voice:"dictate"|"session"
   theme:"system"|"light"|"dark"
@@ -42,15 +43,25 @@ export type Snapshot = {
   time: number
   token: string
 }
+export type InputKey = "Enter"|"Tab"|"Up"|"Down"|"Left"|"Right"
 export type Intent =
   | { kind: "answer", message: string, options?: {kind:"click"|"point",labels:number[]} }
   | { kind: "point" | "click", x: number, y: number, label?: number, message: string }
+  | { kind: "press", key:InputKey, message:string }
   | { kind: "scroll", direction: "up" | "down", message: string }
   | { kind: "type", text: string, message: string }
-export type Plan = Intent & { ticket: string }
+export type Plan = Intent & { ticket:string, last?:true }
+export type TalkEvent =
+  | {kind:"ready"}
+  | {kind:"corrected"}
+  | {kind:"transcript",text:string}
+  | {kind:"reading",instruction:string}
+  | {kind:"aim",instruction:string,plan:Plan,frame:Snapshot}
+  | {kind:"done",instruction:string}
+export type TalkReview = {instruction:string,plan?:Plan,frame:Snapshot,rest:string[]}
 export type Query = {
   token:string, instruction:string, sharing:Sharing, omit:number[]
-  completed?:Intent["kind"][], preferences?:string
+  completed?:Intent["kind"][], preferences?:string, follow?:Profile, report?:boolean
 }
 export type Reply<T> = { ok: true, value: T } | { ok: false, error: string }
 export type API = {
@@ -62,7 +73,7 @@ export type API = {
   site(): Promise<Reply<void>>
   targets(): Promise<Reply<Target[]>>
   openPrivacy(pane:"screen"|"control"):Promise<Reply<void>>
-  capture(id: string): Promise<Reply<Snapshot>>
+  capture(id:string,activateName?:string): Promise<Reply<Snapshot>>
   watch(token:string):Promise<Reply<void>>
   onFrame(callback:(token:string,image:string)=>void):void
   observe(token:string):Promise<Reply<Snapshot>>
@@ -73,8 +84,10 @@ export type API = {
   annotate(token:string,ticket?:string):Promise<Reply<void>>
   selectPoint(token:string,x:number,y:number):Promise<Reply<Plan>>
   plan(request: Query): Promise<Reply<Plan>>
-  execute(ticket: string): Promise<Reply<void>>
+  execute(ticket:string,automatic?:boolean,more?:boolean): Promise<Reply<void>>
   listen(language: Language): Promise<Reply<string>>
+  talk(token:string,id:string):Promise<Reply<TalkReview|null>>
+  onTalk(callback:(id:string,event:TalkEvent)=>void):void
   mute():Promise<Reply<void>>
   cancel(clear: boolean): Promise<Reply<void>>
   pin(on: boolean): Promise<Reply<void>>

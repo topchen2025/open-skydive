@@ -1,11 +1,11 @@
 import { Issue, validText } from "./intent"
-import type { Intent, Label } from "./types"
+import type { Intent, Label, Snapshot } from "./types"
 
 export const maxSteps=8
 
-const verbs=String.raw`(?:click\s|find\s|point\s|scroll\s|type\s|tap\s|点击|点按|点一下|查找|指向|找到|输入|键入|(?:向|往)?[上下](?:滚动|滚|翻|滑))`
+const verbs=String.raw`(?:switch\s+(?:(?:back\s+)?to\s|windows?|back\b)|切换到|切到|切回|切换窗口|press\s|hit\s|按(?:一下|下)?\s*(?:回车|回車|Enter|Tab|制表|向?[上下左右])|click\s|find\s|point\s|scroll\s|type\s|tap\s|fill\s|点击|点按|点一下|查找|指向|找到|输入|键入|(?:向|往)?[上下](?:滚动|滚|翻|滑))`
 const separator=new RegExp(
-  String.raw`\s*(?:[;；→\n]|->|[,，]?\s*(?:and then|then|and)\s+|[，,、]?\s*(?:然后|接着|再|最后)|[，,、])\s*(?=`+verbs+")","giu")
+  String.raw`\s*(?:[;；→\n]|->|(?:[,，]\s*)?\b(?:and then|then|and)\s+|[，,、]?\s*(?:然后|接着|再|最后)|[，,、])\s*(?=`+verbs+")","giu")
 
 // The parser is only for the user's own local command. Screen text and model
 // responses never reach it. Separators inside a quoted value are literal.
@@ -40,6 +40,48 @@ export function splitCommands(input:string):string[] {
   if (steps.length>maxSteps) throw new Issue("tooMany")
   if (!steps.every(validText)) throw new Issue("badText")
   return steps
+}
+
+// A window change is a user choice in the picker. No model response or
+// text from another window can authorize a change of target.
+export function windowCommand(command:string) {
+  const text=command.trim()
+  if (/^(?:switch windows?|切换窗口)$/iu.test(text)) return {query:"",previous:false}
+  if (/^(?:switch back|切回)$/iu.test(text)) return {query:"",previous:true}
+  const match=text.match(/^(?:switch (?:back )?to\s+|切换到|切到|切回)\s*(.{1,140})$/iu)
+  if (!match) return
+  let query=match[1].replace(/^(?:the\s+)?(?:window\s+)?["“「]?/iu,"").replace(/["”」]$/u,"").trim()
+  const previous=/^(?:(?:previous|last) window|上一?个窗口|上一窗口)$/iu.test(query)
+  if (previous) query=""
+  else query=query.replace(/\s*窗口$/u,"").replace(/\s+window$/iu,"")
+  return {query,previous}
+}
+
+// A model can change its explanation or rearrange label IDs without making
+// progress. Compare the target and the visible screen, ignoring that noise.
+export function stepKey(step:Intent,view:Snapshot) {
+  const grid=(n:number)=>Math.round(n*100)
+  const screen=view.labels.map(b=>[b.text,grid(b.x),grid(b.y)]).sort()
+  const action="x" in step ? [grid(step.x),grid(step.y)] :
+    step.kind==="type"?step.text:step.kind==="scroll"?step.direction:step.kind==="press"?step.key:null
+  return JSON.stringify([view.target.id,view.target.name,screen,step.kind,action])
+}
+
+// A small text model cannot see whether a click succeeded. Quote a fresh
+// label from the actual view instead of asking it to guess. Do not quote
+// fields or a value the user just entered. Prefer headings over navigation.
+export function visibleChange(before:Label[],after:Label[],action:Intent) {
+  const normal=(text:string)=>text.normalize("NFKC").toLowerCase().replace(/\s+/gu," ").trim()
+  const seen=new Set(before.map(label=>normal(label.text)))
+  const inserted=action.kind==="type"?normal(action.text):""
+  const fresh=after.filter(label=>{
+    const text=normal(label.text)
+    return label.role!=="input" && text.length>1 && /[\p{L}]/u.test(text) &&
+      !seen.has(text) && !(inserted && text.includes(inserted))
+  })
+  const result=fresh.find(label=>!label.role)??fresh[0]
+  if (!result) return
+  return result.text.length<=74?result.text:result.text.slice(0,71)+"…"
 }
 
 // The first step always needs a click on Confirm. Subsequent steps can
