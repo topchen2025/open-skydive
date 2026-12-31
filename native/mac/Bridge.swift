@@ -90,6 +90,19 @@ func attribute(_ el: AXUIElement, _ key: String) -> CFTypeRef? {
     return value
 }
 
+func inWebPage(_ element: AXUIElement) -> Bool {
+    var item = element
+    for _ in 0..<48 {
+        guard let parent = attribute(item,kAXParentAttribute), CFGetTypeID(parent)==AXUIElementGetTypeID()
+        else { break }
+        item = parent as! AXUIElement
+        let role = attribute(item,kAXRoleAttribute) as? String
+        if role == "AXWebArea" { return true }
+        if role == kAXWindowRole { break }
+    }
+    return false
+}
+
 func matches(_ item: AXUIElement, _ bounds: CGRect) -> Bool {
     guard let pos = attribute(item,kAXPositionAttribute), let size = attribute(item,kAXSizeAttribute),
           CFGetTypeID(pos)==AXValueGetTypeID(), CFGetTypeID(size)==AXValueGetTypeID() else { return false }
@@ -162,8 +175,35 @@ func act(_ win: Window, _ req: Request) async throws {
               (attribute(el,kAXSubroleAttribute) as? String) != kAXSecureTextFieldSubrole,
               let window = attribute(el,kAXWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID(),
               matches(window as! AXUIElement,win.bounds) else { throw fail("notEditable") }
-        guard AXUIElementSetAttributeValue(el,kAXSelectedTextAttribute as CFString,text as CFString) == .success
+        // AppKit accepts the selected-text attribute directly. Keep native
+        // editing independent of the active keyboard layout and input method.
+        if !inWebPage(el) {
+            guard AXUIElementSetAttributeValue(el,kAXSelectedTextAttribute as CFString,text as CFString) == .success
+            else { throw fail("notEditable") }
+            return
+        }
+        // Chromium may report success for AXSelectedText without updating
+        // the form. Replace only the selected UTF-16 range via AXValue. This
+        // keeps the clipboard and keyboard input method completely untouched.
+        guard let original = attribute(el,kAXValueAttribute) as? String,
+              let selection = attribute(el,kAXSelectedTextRangeAttribute),
+              CFGetTypeID(selection)==AXValueGetTypeID() else { throw fail("notEditable") }
+        var range = CFRange()
+        guard AXValueGetValue(selection as! AXValue,.cfRange,&range), range.location>=0, range.length>=0,
+              range.location<=original.utf16.count, range.length<=original.utf16.count-range.location
         else { throw fail("notEditable") }
+        let replacement = (original as NSString).replacingCharacters(
+            in:NSRange(location:range.location,length:range.length),with:text)
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier==win.pid,
+              let focused = attribute(ax,kAXFocusedUIElementAttribute), CFEqual(focused,el),
+              AXUIElementSetAttributeValue(el,kAXValueAttribute as CFString,replacement as CFString) == .success
+        else { throw fail("notEditable") }
+        try await Task.sleep(nanoseconds:100_000_000)
+        guard attribute(el,kAXValueAttribute) as? String == replacement else { throw fail("notEditable") }
+        var caret=CFRange(location:range.location+text.utf16.count,length:0)
+        if let value=AXValueCreate(.cfRange,&caret) {
+            AXUIElementSetAttributeValue(el,kAXSelectedTextRangeAttribute as CFString,value)
+        }
         return
     }
     guard windows().first(where:{$0.bounds.contains(location)})?.id == win.id else { throw fail("refresh") }

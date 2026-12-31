@@ -169,3 +169,19 @@ test("Network failures are bounded and a redirect cannot forward credentials",as
     assert.equal(seen.length,3)
   } finally { server.close() }
 })
+
+test("Manual target previews must belong to the active window and still require confirmation",async()=>{
+  const {worker,calls}=session()
+  const snapshot=await worker.capture("1:1")
+  assert.throws(()=>worker.selectPoint("stale",0.2,0.3),/refresh/)
+  for (const value of [-1,0,Infinity,NaN,"0.5",1,2]) {
+    assert.throws(()=>worker.selectPoint(snapshot.token,value,0.4),/refresh/)
+    assert.throws(()=>worker.selectPoint(snapshot.token,0.4,value),/refresh/)
+  }
+  const preview=worker.selectPoint(snapshot.token,0.5,0.25)
+  assert.equal(calls.length,0)
+  await worker.execute(preview.ticket)
+  assert.equal(calls[0].kind,"click")
+  assert.equal(calls[0].y,0.25)
+  await assert.rejects(worker.execute(preview.ticket),/refresh/)
+})

@@ -8,6 +8,7 @@ const api:API = {
   site:()=>ipcRenderer.invoke("site"),
   targets:()=>ipcRenderer.invoke("targets"),
   capture:id=>ipcRenderer.invoke("capture",id),
+  selectPoint:(...args)=>ipcRenderer.invoke("selectPoint",...args),
   plan:query=>ipcRenderer.invoke("plan",query),
   execute:ticket=>ipcRenderer.invoke("execute",ticket),
   cancel:clear=>ipcRenderer.invoke("cancel",clear),

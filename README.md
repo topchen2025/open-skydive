@@ -8,6 +8,8 @@
 
 ![A highlighted Save trip button in the offline travel planner, waiting for confirmation](assets/demo.png)
 
+**Already signed in to a website or desktop app?** Choose **Use an open window**. Keep your usual browser, your account and your current tab. No API key or extension is required for local commands.
+
 Try `Click Save trip` in the built-in demo. Then open a real website and say `Find Downloads`. Open Skydive marks the target before you decide whether to act.
 
 - **No account required.** Find text, click, scroll and enter a line of text offline. The demo needs no permissions.
@@ -31,9 +33,9 @@ Preview builds use ad-hoc signing on macOS without Apple notarization. The Windo
 
 **1. Demo.** Choose **Try it** to save the sample trip. Enter `Type Book the ferry`, preview the draft, then confirm. The refresh button resets the sample.
 
-**2. Website.** Choose the globe, open an HTTPS address, then choose **Use this page**. Try `Click Downloads` or `Find Search`. After clicking a text field, refresh and use `Type Kyoto`. Use **Use this page** again after navigation. This isolated browser reads visible labels, links and headings directly, without desktop screen recording. It starts with a separate browsing session and clears it on close.
+**2. New website.** Choose the globe, open an HTTPS address, then choose **Use this page**. Try `Click Downloads` or `Find Search`. After clicking a text field, wait for the new preview and use `Type Kyoto`. Use **Use this page** again after navigation. This isolated browser reads visible labels, links and headings directly, without desktop screen recording. It starts with a separate browsing session and clears it on close.
 
-**3. Desktop window.** Open the window picker at the top left and select one visible app, including an existing Chrome, Edge or Safari window. The app takes a snapshot and recognizes text locally. Use the frame icon to reveal numbers. If two controls have the same name, type `Click #4`. On macOS grant Screen Recording for window capture and Accessibility for control when prompted. Windows cannot control higher-privilege apps.
+**3. Already signed in?** Choose **Use an open window** at the top. Select the visible system or browser window you use every day. Leave your regular Chrome, Edge or Safari tab open. No extension or second login is needed. The app takes one local snapshot and updates the preview after each confirmed action. If an icon has no label, click its position in the preview, check the pointer and confirm. Use the frame icon to reveal numbers. If two controls have the same name, type `Click #4`. On macOS grant Screen Recording for window capture and Accessibility for control when prompted. Windows cannot control higher-privilege apps.
 
 | English | 中文 | Result |
 | --- | --- | --- |
@@ -89,7 +91,7 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` launches the Electron UI and a local test website. `npm run package` produces installers in `artifacts/`. On Windows, run `node tests/windows.cjs` after the native build to exercise a separate test window. The [manual build workflow](.github/workflows/build.yml) checks both systems and can publish versioned installers.
+`npm run test:desktop` launches the Electron UI and a local test website. `npm run package` produces installers in `artifacts/`. On Windows, run `node tests/windows.cjs` after the native build to exercise a separate test window. To check typing in an existing browser on Mac, run `node tests/mac-browser.cjs` after the native build. This optional test opens a separate Chrome window on a local page and needs macOS Automation, Screen Recording and Accessibility permissions. The [manual build workflow](.github/workflows/build.yml) checks both systems and can publish versioned installers.
 
 Contributions are welcome. A useful [issue](https://github.com/topchen2025/open-skydive/issues/new) includes OS version, app version, provider and model, and the smallest reproducible example. Remove private data and never attach keys.
 

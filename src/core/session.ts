@@ -35,6 +35,14 @@ export class Session {
     return snapshot
   }
 
+  selectPoint(token:string,x:number,y:number):Plan {
+    this.cancel()
+    if (!this.frame || this.frame.token!==token ||
+        ![x,y].every(n=>Number.isFinite(n) && n>0 && n<1)) throw new Issue("refresh")
+    this.pending={kind:"click",x,y,message:"",ticket:randomUUID()}
+    return this.pending
+  }
+
   async plan(query:Query, language:Language, model:Model):Promise<Plan> {
     const signal = this.cancel()
     const frame = this.frame

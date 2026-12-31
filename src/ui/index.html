@@ -12,6 +12,7 @@
   <header>
     <img src="mark.svg" width="32" alt=""><strong>Open Skydive</strong>
     <div class="grow"></div>
+    <button id="existing" class="primary"><i data-icon="window"></i><span data-t="existing"></span></button>
     <kbd id="shortcut"></kbd>
     <button id="language" class="quiet"></button>
     <button id="pin" class="icon" data-icon="pin" data-tip="pin" aria-pressed="false"></button>
@@ -42,7 +43,7 @@
               <div class="tripNote" data-label="2"><i data-icon="pencil"></i><span id="note"></span></div>
             </div>
           </div>
-          <img id="shot" hidden alt="">
+          <img id="shot" hidden alt="" draggable="false" data-tip="markPoint">
           <div id="boxes"></div>
           <div id="pointer" hidden><i data-icon="cursor"></i><span id="pointerText"></span></div>
         </div>

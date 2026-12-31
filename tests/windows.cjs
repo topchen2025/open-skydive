@@ -9,7 +9,7 @@ const path=require("node:path")
 if(process.platform!=="win32") throw new Error("Use the Windows runner")
 const fixture=spawn("powershell.exe",["-NoProfile","-STA","-File",path.resolve("tests/window.ps1")],{stdio:["ignore","pipe","inherit"]})
 const stdout=createInterface({input:fixture.stdout})
-const timeout=setTimeout(()=>{fixture.kill();throw Error("Windows fixture timed out")},45000)
+const timeout=setTimeout(()=>{fixture.kill();throw Error("Windows fixture timed out")},110000)
 
 function run(op,extra={}) {
   const result=JSON.parse(execFileSync("native/bin/windows/Bridge.exe",[],{
@@ -38,7 +38,52 @@ async function test(){
   assert.equal(actual.trim(),"received=Kyoto 123")
   console.log("✓ Windows native window discovery, PrintWindow, local OCR, typing and click")
 }
-test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{
+// Use a temporary profile and a real Chrome window. Playwright hosts the
+// test page and checks the result. The native bridge does all interaction.
+async function browserTest(){
+  const {chromium}=require("playwright")
+  const browser=await chromium.launch({channel:"chrome",headless:false,
+    args:["--window-size=1024,720"]})
+  try {
+    const page=await browser.newPage({viewport:null})
+    await page.setContent(`<!doctype html><title>Open Skydive browser test</title>
+      <style>body{padding:45px;background:white;color:#111;font:20px Arial}
+        input,button{display:block;width:420px;font:28px Arial;padding:16px;margin:36px 0}
+        input::placeholder{color:#222}</style>
+      <h1>Trip planner</h1><input autocomplete="off" placeholder="Destination">
+      <button onclick="document.querySelector('output').textContent=document.querySelector('input').value">Schedule</button>
+      <output></output>`)
+    await page.bringToFront()
+    await pause(1500)
+    const target=run("list").targets.find(t=>t.name.includes("Open Skydive browser test"))
+    assert.ok(target,"Chrome test window is visible")
+    const capture=run("capture",target)
+    const {image,width,height,stamp}=capture
+    const labels=await recognize(image,width,height,new AbortController().signal)
+    const click=pattern=>{
+      const label=labels.find(l=>pattern.test(l.text))
+      assert.ok(label,"Windows browser OCR found "+pattern)
+      run("click",{...target,stamp,x:label.x+label.w/2,y:label.y+label.h/2})
+    }
+    click(/Destination/i)
+    await pause(500)
+    const expected="Kyoto 京都 · Ferry 18:30"
+    run("type",{...target,stamp,text:expected})
+    await pause(450)
+    assert.equal(await page.locator("input").inputValue(),expected)
+    click(/Schedule/i)
+    await pause(400)
+    assert.equal(await page.locator("output").textContent(),expected)
+    console.log("✓ Native Windows Chrome form received mixed-language text and click")
+  } finally {
+    await browser.close()
+  }
+}
+
+test().then(async()=>{
+  fixture.kill()
+  await browserTest()
+}).catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{
   clearTimeout(timeout)
   fixture.kill()
   closeOCR()

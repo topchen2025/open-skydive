@@ -50,6 +50,7 @@ function handlers() {
   })
   register("capture",id=>workspace.capture(id))
   register("listen",language=>driver.listen(language,workspace.cancel()))
+  register("selectPoint",(...args)=>workspace.selectPoint(...args))
   register("plan",query=>workspace.plan(query,config.language,
     (prompt,signal)=>complete(config.current,config.secret,prompt,signal)))
   register("execute",async ticket=>{

@@ -48,6 +48,7 @@ export type API = {
   site(): Promise<Reply<void>>
   targets(): Promise<Reply<Target[]>>
   capture(id: string): Promise<Reply<Snapshot>>
+  selectPoint(token:string,x:number,y:number):Promise<Reply<Plan>>
   plan(request: Query): Promise<Reply<Plan>>
   execute(ticket: string): Promise<Reply<void>>
   listen(language: Language): Promise<Reply<string>>

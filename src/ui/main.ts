@@ -307,15 +307,36 @@ function execute() {
     return
   }
   const {ticket}=plan
+  const previousMode=mode()
   clearPlan()
   frame=undefined
   excluded.clear()
   renderSource()
-  void work("acting",()=>api.execute(ticket),()=>{
-    notice(t("done"),t("refreshHint"))
-    el("examples").replaceChildren()
-    example("refresh",t("refresh"),()=>choose(current))
-    example("window",t("another"),openPicker)
+  const id=current
+  const request=revision+1
+  void work("acting",async():Promise<Reply<Snapshot|null>>=>{
+    const result=await api.execute(ticket)
+    if (!result.ok) return result
+    await new Promise(resolve=>setTimeout(resolve,520))
+    if (revision!==request) return {ok:false,error:"cancelled"}
+    q("#busy span").textContent=t("reading")
+    const refreshed=await api.capture(id)
+    // A click may close a window or start a slow page load. Never retry the action.
+    return {ok:true,value:refreshed.ok?refreshed.value:null}
+  },result=>{
+    if (result) {
+      frame=result
+      renderSource()
+      select("mode").value=previousMode
+      help()
+      notice(t("done"),t("updated"))
+      requestAnimationFrame(()=>command.focus())
+    } else {
+      notice(t("done"),t("refreshHint"))
+      el("examples").replaceChildren()
+      example("refresh",t("refresh"),()=>choose(current))
+      example("window",t("another"),openPicker)
+    }
   })
 }
 
@@ -323,7 +344,7 @@ function showTargets() {
   const root=el("windows")
   root.replaceChildren()
   const term=input("filter").value.toLocaleLowerCase()
-  for (const item of [{id:demoId,name:t("board")+" · "+t("demo")},{id:"new-site",name:t("website")},...targets]) {
+  for (const item of [...targets,{id:"new-site",name:t("website")},{id:demoId,name:t("board")+" · "+t("demo")}]) {
     if (!item.name.toLocaleLowerCase().includes(term)) continue
     const b=document.createElement("button")
     const span=document.createElement("span")
@@ -461,7 +482,18 @@ async function start() {
     if (event==="browser" && !running && !document.querySelector("dialog[open]")) choose("browser")
   })
   bind("site",()=>void api.site())
+  bind("existing",openPicker)
   bind("source",openPicker)
+  el("shot").onclick=event=>{
+    if (!frame || running) return
+    const box=el("shot").getBoundingClientRect()
+    const x=(event.clientX-box.left)/box.width,y=(event.clientY-box.top)/box.height
+    const token=frame.token
+    clearPlan()
+    select("mode").value="local"
+    command.value=""
+    void work("reading",()=>api.selectPoint(token,x,y),step=>present(step,t("marked")))
+  }
   bind("choose",openPicker)
   bind("refresh",()=>choose(current))
   bind("clear",()=>{
