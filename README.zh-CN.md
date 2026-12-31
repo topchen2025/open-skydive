@@ -11,19 +11,19 @@
 
 ## 下载
 
-| Open Skydive 0.2.2 | 安装方法 |
+| Open Skydive 0.2.3 | 安装方法 |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
-| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
+| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
 
-这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.2) 核对文件，也可以[从源码运行](#从源码运行)。
+这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.3) 核对文件，也可以[从源码运行](#从源码运行)。
 
 ## 第一次使用
 
 打开应用，点「运行示例」。左侧会收藏科莫湖行程，再添上一条「记得买船票」的备注。点刷新可以重来。示例完全离线，无需录屏权限。
 
-想试一个真实网站，点「新建网页」，输入 `wikipedia.org`，打开后点右上角「使用此页面」。保留网站原来的英文搜索选项，在助手里输入下面这句话。
+想试一个真实网站，点「新建网页」，输入 `wikipedia.org`。要和动图一样直接打开英文词条，先把维基百科搜索框的语言设为 English。点右上角「使用此页面」，在助手里输入下面这句话。
 
 > 点一下搜索框，输入 Varenna，再点击 Search
 
@@ -70,6 +70,8 @@
 | 本地与自定义 | Ollama、LM Studio、兼容 OpenAI Chat Completions 的服务 |
 
 使用 Ollama（`http://127.0.0.1:11434/v1`）或 LM Studio（`http://127.0.0.1:1234/v1`）时，先启动本地服务，再填写实际加载的模型名称。外部接口需要 HTTPS。云端模型名称可以修改，请按账号和地区填写可用的模型或推理接入点 ID。图像模式需要支持视觉的模型。项目不提供共享密钥或推理额度。
+
+知道按钮名称时，直接用离线指令，例如「点击搜索」。只知道颜色或外观时，可切换到图像模式，试试「点击蓝色按钮」。模型可能认错位置，确认前请核对橙色标记。
 
 ## 哪些内容会发出去
 

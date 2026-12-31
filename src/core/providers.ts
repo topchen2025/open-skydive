@@ -47,22 +47,24 @@ export function requestFor(provider: Provider, secret:string, prompt:Prompt) {
   if (image && !provider.vision) throw new Issue("noVision")
   if (!secret && !provider.local && provider.id !== "custom") throw new Issue("noKey")
   const headers: Record<string,string> = {"Content-Type":"application/json"}
+  // Present the approved image first so the model sees the scene before
+  // the question and the list of target IDs. Text-only requests stay unchanged.
   if (protocol === "anthropic") {
     headers["x-api-key"] = secret
     headers["anthropic-version"] = "2023-06-01"
     const content: unknown[] = [{type:"text",text:user}]
-    if (image) content.push({type:"image",source:{type:"base64",media_type:"image/jpeg",data:image}})
+    if (image) content.unshift({type:"image",source:{type:"base64",media_type:"image/jpeg",data:image}})
     return {url:endpoint+"/messages",headers,body:{model,system,max_tokens:2048,messages:[{role:"user",content}]}}
   }
   if (protocol === "gemini") {
     headers["x-goog-api-key"] = secret
     const parts: unknown[] = [{text:user}]
-    if (image) parts.push({inlineData:{mimeType:"image/jpeg",data:image}})
+    if (image) parts.unshift({inlineData:{mimeType:"image/jpeg",data:image}})
     return {url:endpoint+"/models/"+encodeURIComponent(model)+":generateContent",headers,
       body:{systemInstruction:{parts:[{text:system}]},contents:[{role:"user",parts}]}}
   }
   if (secret) headers.Authorization = "Bearer "+secret
-  const content = image ? [{type:"text",text:user},{type:"image_url",image_url:{url:"data:image/jpeg;base64,"+image}}] : user
+  const content = image ? [{type:"image_url",image_url:{url:"data:image/jpeg;base64,"+image}},{type:"text",text:user}] : user
   return {url:endpoint+"/chat/completions",headers,body:{model,messages:[{role:"system",content:system},{role:"user",content}]}}
 }
 

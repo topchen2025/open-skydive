@@ -171,6 +171,15 @@ for(const p of providers) test(p.id+" request and response contract",()=>{
   assert.match(JSON.stringify(body),/words/)
   assert.equal(JSON.stringify(body).includes("eHg="),p.vision)
   if (!p.vision) assert.throws(()=>requestFor(provider,"key",{...message,image:"a"}),/noVision/)
+  else {
+    const parts=p.protocol==="anthropic"?body.messages[0].content:
+      p.protocol==="gemini"?body.contents[0].parts:body.messages[1].content
+    assert.equal(parts.length,2)
+    assert.match(JSON.stringify(parts[0]),/eHg=/)
+    assert.equal(parts[1].text,"words")
+    const textOnly=requestFor(provider,"key",{system:"rules",user:"words"}).body
+    assert.doesNotMatch(JSON.stringify(textOnly),/image_url|inlineData|image\/jpeg/)
+  }
   if (p.protocol==="anthropic") {
     assert.ok(url.endsWith("/messages"))
     assert.equal(headers["x-api-key"],"key")

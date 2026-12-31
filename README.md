@@ -11,13 +11,13 @@
 
 ## Download
 
-| Open Skydive 0.2.2 | Install |
+| Open Skydive 0.2.3 | Install |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
-| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
+| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
 
-These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.2) or [build from source](#build-from-source).
+These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.3) or [build from source](#build-from-source).
 
 ## Try it
 
@@ -70,6 +70,8 @@ For questions, summaries or help finding the next step, open **Settings → Mode
 | Local and custom | Ollama, LM Studio, OpenAI-compatible Chat Completions |
 
 For Ollama (`http://127.0.0.1:11434/v1`) or LM Studio (`http://127.0.0.1:1234/v1`), start the server and enter a loaded model's exact name. External endpoints require HTTPS. Cloud model IDs are editable starting points. Use a model or deployment available to your account and region. Image mode requires vision support. No API keys or inference credits are included.
+
+When you know a label, try an offline command like `Click Search`. If you only know what the control looks like, use Image mode and try `Click the blue button`. Models can pick the wrong control. Check the orange marker before confirming.
 
 ## What leaves the computer?
 
