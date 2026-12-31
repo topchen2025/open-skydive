@@ -105,7 +105,7 @@ export class Session {
       }
       const raw = await model(prompt,signal)
       signal.throwIfAborted()
-      action = parseIntent(raw,labels,sharing)
+      action = parseIntent(raw,labels,sharing,requiredAction?"":instruction)
       if (requiredAction && action.kind!=="answer") {
         for (const [key,value] of Object.entries(requiredAction)) {
           if (Reflect.get(action,key)!==value) throw new Issue("mismatch")

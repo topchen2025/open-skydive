@@ -98,10 +98,21 @@ export function localIntent(input: string, labels: Label[], language: Language):
 
 // The language model can propose exactly one action. It cannot name a window,
 // supply a script, chain actions or send arbitrary keystrokes.
-export function parseIntent(raw: string, labels: Label[], mode: Sharing): Intent {
+export function parseIntent(raw: string, labels: Label[], mode: Sharing, question = ""): Intent {
   const value = raw.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"")
   let result
-  try { result = JSON.parse(value) } catch { throw new Issue("invalidPlan") }
+  try { result = JSON.parse(value) } catch {
+    // Some small vision models answer an image question in plain language.
+    // Treat prose only as display text. Never turn it into a local command
+    // or try to repair a malformed action.
+    const asks=/[?？]|^(?:what|which|how|where|why|when|who|summari[sz]e|describe|explain|translate)\b|^(?:请)?(?:总结|描述|解释|翻译|概括)|什么|哪些|怎么|如何|哪里/iu
+    const text=raw.trim()
+    if (asks.test(question.trim()) && /^[\p{L}\p{N}]/u.test(text) &&
+      !/[{}\[\]<>`\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(text)) {
+      return {kind:"answer",message:text.slice(0,4000)}
+    }
+    throw new Issue("invalidPlan")
+  }
   if (!result || typeof result !== "object" || Array.isArray(result)) throw new Issue("invalidPlan")
   const {kind, label, x, y, text, direction} = result
   const message = typeof result.message === "string" ? result.message.trim().slice(0,4000) : ""

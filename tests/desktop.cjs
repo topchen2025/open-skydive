@@ -16,6 +16,11 @@ const site = http.createServer((req,res)=>{
       const request=JSON.parse(body)
       received.push(request)
       const text=request.messages[1].content
+      if (Array.isArray(text)) {
+        res.writeHead(200,{"Content-Type":"application/json"})
+        res.end(JSON.stringify({choices:[{message:{content:"Trip confirmed."}}]}))
+        return
+      }
       const prompt=text==="OK"?{}:JSON.parse(text)
       const action=prompt.instruction==="Mark the heading and explain" && !prompt.completed?
         {kind:"point",label:prompt.labels[0].id}:{kind:"answer",message:"Test reply"}
@@ -62,11 +67,12 @@ async function test() {
     await main.click("#language")
     console.log("✓ Offline demo, English / Chinese, click and type")
 
+    // The native resize and the renderer's class change can arrive in either order.
+    const originalWidth=await main.evaluate(()=>innerWidth)
     await main.click("#compact")
-    await main.locator("body.floating").waitFor()
-    assert.ok((await main.evaluate(()=>innerWidth))<600)
+    await main.waitForFunction(()=>document.body.classList.contains("floating") && innerWidth<600)
     await main.click("#compact")
-    await main.locator("body:not(.floating)").waitFor()
+    await main.waitForFunction(width=>!document.body.classList.contains("floating") && innerWidth===width,originalWidth)
     const overlay=app.waitForEvent("window",{predicate:page=>page.url().includes("annotation.html"),timeout:13000})
     await main.click("#annotate")
     const canvas=await overlay
@@ -258,8 +264,21 @@ async function test() {
     await wait()
     assert.equal(await main.innerText("#detail"),"Test reply")
     assert.deepEqual(JSON.parse(received[3].messages[1].content).completed,["point"])
-    await main.selectOption("#mode","local")
     console.log("✓ The next model step only receives reviewed context after an explicit send")
+    await main.selectOption("#mode","image")
+    await main.fill("#input","What does the image say?")
+    await main.press("#input","Enter")
+    await main.locator("#imageReview").waitFor()
+    assert.equal(received.length,4)
+    const reviewed=await main.getAttribute("#imageReview","src")
+    assert.match(reviewed,/^data:image\/jpeg;base64,/)
+    await main.click("#approve")
+    await wait()
+    assert.equal(received[4].messages[1].content[1].image_url.url,reviewed)
+    assert.equal(await main.innerText("#detail"),"Trip confirmed.")
+    assert.equal(await main.isVisible("#confirm"),false)
+    await main.selectOption("#mode","local")
+    console.log("✓ Image questions send the reviewed frame once and show plain text without offering actions")
     await main.click("#settings")
     await main.click("#controlsTab")
     await main.selectOption("#theme","dark")
@@ -299,7 +318,7 @@ async function test() {
     })
     await main.locator("#voiceBar").waitFor({state:"hidden"})
     assert.equal(await main.isVisible("#confirm"),false)
-    assert.equal(received.length,4)
+    assert.equal(received.length,5)
     assert.equal(pageLoads,1)
     console.log("✓ Control preferences, simulated dictation preview and spoken stop")
     if(process.platform==="darwin"){

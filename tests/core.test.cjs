@@ -47,6 +47,25 @@ test("Only one constrained UI proposal per response",()=>{
   assert.throws(()=>parseIntent(raw,labels,"text"))
   assert.equal(parseIntent(raw,labels,"image").x,0.7)
 })
+test("A plain answer to a screen question cannot authorize an action",async()=>{
+  const {worker,calls}=session()
+  await worker.capture("1:1")
+  for(const [instruction,text] of [
+    ["What color is this?","Blue."],["总结当前窗口","画面中有一个红色的圆。"],
+    ["How do I download this?","Click Downloads"]
+  ]){
+    const plan=await worker.plan({...query,instruction,sharing:"image"},"en",async()=>text)
+    assert.equal(plan.kind,"answer")
+    assert.equal(plan.message,text)
+    await assert.rejects(worker.execute(plan.ticket),/refresh/)
+  }
+  for(const text of ['{"kind":"click"', 'Click {"label":1}', '<b>blue</b>', ""]){
+    await assert.rejects(worker.plan({...query,instruction:"What color?"},"en",async()=>text),/invalidPlan/)
+  }
+  await assert.rejects(worker.plan(query,"en",async()=>"Click Downloads"),/invalidPlan/)
+  await assert.rejects(worker.plan({...query,instruction:"Type what?"},"en",async()=>"some text"),/invalidPlan/)
+  assert.equal(calls.length,0)
+})
 test("Captures and proposals are single-use and separate from execution",async()=>{
   const {worker,calls}=session()
   const view=await worker.capture("1:1")
