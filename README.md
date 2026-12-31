@@ -11,13 +11,13 @@
 
 ## Download
 
-| Open Skydive 0.2.1 | Install |
+| Open Skydive 0.2.2 | Install |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
-| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
+| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
 
-These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.1) or [build from source](#build-from-source).
+These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.2) or [build from source](#build-from-source).
 
 ## Try it
 
@@ -101,7 +101,7 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. The [manual build workflow](.github/workflows/build.yml) tests both systems, installs the built EXE on a fresh Windows runner and runs `tests/installed.cjs` against Chrome before publishing.
+`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. `node tests/mac-native.cjs` runs a six-step task in a temporary Mac app that combines native controls and a WebKit form. It also checks that a changed window stops a click. The [manual build workflow](.github/workflows/build.yml) tests both systems, installs the built EXE on a fresh Windows runner and runs `tests/installed.cjs` against Chrome before publishing.
 
 To [report a problem](https://github.com/topchen2025/open-skydive/issues/new), include the app version, OS, steps and expected result. For a model issue, include the provider and model ID. Remove keys, private text and identifying screenshots.
 

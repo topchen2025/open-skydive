@@ -4,11 +4,16 @@ import type { Intent, Language, Plan, Query, Snapshot } from "./types"
 import type { Prompt } from "./providers"
 
 type Model = (prompt:Prompt, signal:AbortSignal) => Promise<string>
-export type Frame = Snapshot & { stamp:string }
+export type Frame = Snapshot & { stamp:string, foreground?:boolean }
 export type Action = Exclude<Intent, { kind:"answer" }>
 export type Driver = {
   capture(id:string, signal:AbortSignal):Promise<Frame>
   act(frame:Frame, action:Action, signal:AbortSignal):Promise<void>
+}
+
+// Native details used to validate an action stay in the main process.
+function preview({stamp,foreground,...snapshot}:Frame):Snapshot {
+  return snapshot
 }
 
 export class Session {
@@ -33,8 +38,7 @@ export class Session {
     const frame = await this.driver.capture(id,signal)
     signal.throwIfAborted()
     this.frame = frame
-    const {stamp:_,...snapshot} = frame
-    return snapshot
+    return preview(frame)
   }
 
   // A live update is optional. Keep the previous frame usable while the new
@@ -58,8 +62,7 @@ export class Session {
     signal.throwIfAborted()
     if (frame.target.id!==old.target.id) throw new Issue("refresh")
     this.frame=frame
-    const {stamp:_,...snapshot}=frame
-    return snapshot
+    return preview(frame)
   }
 
   selectPoint(token:string,x:number,y:number):Plan {

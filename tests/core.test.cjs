@@ -9,7 +9,7 @@ const http=require("node:http")
 
 const labels=cleanLabels(["Downloads","个人中心","Settings","Settings"].map((text,i)=>
   ({text,x:0.1+i*0.2,y:0.2,w:0.14,h:0.1})))
-const frame={labels,stamp:"local metadata",token:"once",time:1000,image:"aW1hZ2U=",width:100,height:80,
+const frame={labels,foreground:true,stamp:"local metadata",token:"once",time:1000,image:"aW1hZ2U=",width:100,height:80,
   target:{name:"private title",id:"1:1"}}
 const query={token:frame.token,instruction:"Click Downloads",sharing:"text",omit:[]}
 function session(clock=()=>2000){
@@ -51,12 +51,27 @@ test("Captures and proposals are single-use and separate from execution",async()
   const {worker,calls}=session()
   const view=await worker.capture("1:1")
   assert.equal(view.stamp,undefined)
+  assert.equal(view.foreground,undefined)
   const proposal=await worker.plan({...query,sharing:"local"},"en",async()=>assert.fail())
   assert.equal(calls.length,0)
   await worker.execute(proposal.ticket)
   assert.equal(calls.length,1)
   await assert.rejects(worker.execute(proposal.ticket),/refresh/)
   await assert.rejects(worker.plan(query,"en",click),/refresh/)
+})
+test("Live previews keep activation and window identity checks in the driver",async()=>{
+  const calls=[]
+  const worker=new Session({
+    capture:async()=>frame,
+    act:async state=>calls.push([state.foreground,state.stamp])
+  },()=>2000)
+  await worker.capture("1:1")
+  const view=await worker.observe(frame.token)
+  assert.equal("foreground" in view,false)
+  assert.equal("stamp" in view,false)
+  const plan=await worker.plan({...query,sharing:"local"},"en",click)
+  await worker.execute(plan.ticket)
+  assert.deepEqual(calls,[[true,frame.stamp]])
 })
 test("Expired and canceled requests cannot act",async()=>{
   const {worker,calls}=session(()=>121001)

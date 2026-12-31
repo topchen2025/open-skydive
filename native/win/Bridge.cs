@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 sealed class Reject(string code) : Exception(code);
 record Request(string op, string? id, int host, string? stamp, string? language,
-               double? x, double? y, string? direction, string? text);
+               double? x, double? y, string? direction, string? text, bool? foreground);
 
 static class Bridge
 {
@@ -115,6 +115,7 @@ static class Bridge
     }
 
     static object Capture(Window win,bool check) {
+        bool foreground=GetForegroundWindow()==win.handle;
         int width = win.rect.Width, height = win.rect.Height;
         if ((long)width*height>48_000_000) throw new Reject("captureFailed");
         using var full = new Bitmap(width,height,PixelFormat.Format24bppRgb);
@@ -132,7 +133,7 @@ static class Bridge
         using var p = new EncoderParameters(1);
         p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,90L);
         bitmap.Save(stream,encoder,p);
-        return new {win.stamp,win.name,controls=check?null:Controls(win),width=bitmap.Width,height=bitmap.Height,image=Convert.ToBase64String(stream.ToArray())};
+        return new {win.stamp,win.name,foreground,controls=check?null:Controls(win),width=bitmap.Width,height=bitmap.Height,image=Convert.ToBase64String(stream.ToArray())};
     }
 
     // Check inactivity without a keyboard hook or any access to typed data.
@@ -196,12 +197,16 @@ static class Bridge
             throw new Reject("controlPermission");
     }
 
+    static void Focus(Window win,int host) {
+        SetForegroundWindow(win.handle);
+        System.Threading.Thread.Sleep(220);
+        if (GetForegroundWindow()!=win.handle || !Windows(host).Contains(win)) throw new Reject("refresh");
+    }
+
     static void Act(Window win,Request req) {
         double x=req.x??0.5, y=req.y??0.5;
         if (req.stamp!=win.stamp || !(x>0 && x<1 && y>0 && y<1)) throw new Reject("refresh");
-        SetForegroundWindow(win.handle);
-        System.Threading.Thread.Sleep(220);
-        if (GetForegroundWindow()!=win.handle || !Windows(req.host).Contains(win)) throw new Reject("refresh");
+        Focus(win,req.host);
         if (req.op=="type") {
             if (string.IsNullOrEmpty(req.text) || req.text.Length>500 || req.text.Any(char.IsControl))
                 throw new Reject("badText");
@@ -239,6 +244,15 @@ static class Bridge
                 if (req.op=="list") result=new {targets=windows.Select(w=>new {w.id,w.name})};
                 else {
                     var win = windows.FirstOrDefault(w=>w.id==req.id) ?? throw new Reject("refresh");
+                    // A focused control can be painted differently while the
+                    // review window is active. Compare in the original state.
+                    if (req.op=="check" && req.foreground==true) {
+                        var front=GetForegroundWindow();
+                        GetWindowThreadProcessId(front,out int pid);
+                        if (req.stamp!=win.stamp || windows.First(w=>w.pid==win.pid)!=win ||
+                            (front!=win.handle && pid!=req.host)) throw new Reject("refresh");
+                        if (front!=win.handle) Focus(win,req.host);
+                    }
                     if (req.op=="capture" || req.op=="check") result=Capture(win,req.op=="check");
                     else if (req.op=="locate") {
                         if (req.stamp!=win.stamp) throw new Reject("refresh");

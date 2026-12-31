@@ -11,13 +11,13 @@
 
 ## 下载
 
-| Open Skydive 0.2.1 | 安装方法 |
+| Open Skydive 0.2.2 | 安装方法 |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
-| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
+| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.2/Open-Skydive-0.2.2-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
 
-这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.1) 核对文件，也可以[从源码运行](#从源码运行)。
+这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.2) 核对文件，也可以[从源码运行](#从源码运行)。
 
 ## 第一次使用
 
@@ -101,7 +101,7 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` 启动桌面界面和本机测试网站。`npm run package` 在 `artifacts/` 中生成安装包。构建原生组件后，Windows 可运行 `node tests/windows.cjs` 验证独立桌面表单和 Chrome。Mac 可运行 `node tests/mac-browser.cjs`，使用临时 Chrome 窗口测试，需要自动化、录屏和辅助功能权限。[手动构建工作流](.github/workflows/build.yml) 在发布前验证两个系统，在全新的 Windows 构建机上安装生成的 EXE，再通过 `tests/installed.cjs` 实测 Chrome 表单。
+`npm run test:desktop` 启动桌面界面和本机测试网站。`npm run package` 在 `artifacts/` 中生成安装包。构建原生组件后，Windows 可运行 `node tests/windows.cjs` 验证独立桌面表单和 Chrome。Mac 可运行 `node tests/mac-browser.cjs`，使用临时 Chrome 窗口测试，需要自动化、录屏和辅助功能权限。`node tests/mac-native.cjs` 在临时 Mac 应用里用六步指令操作原生控件和内嵌网页，还会检查按钮被遮挡后能否中止点击。[手动构建工作流](.github/workflows/build.yml) 在发布前验证两个系统，在全新的 Windows 构建机上安装生成的 EXE，再通过 `tests/installed.cjs` 实测 Chrome 表单。
 
 欢迎通过 [Issues](https://github.com/topchen2025/open-skydive/issues/new) 反馈，写明应用版本、系统版本、最短复现步骤和预期结果。涉及模型时请附上服务商及模型名称，隐去密钥、私人内容和身份信息。
 

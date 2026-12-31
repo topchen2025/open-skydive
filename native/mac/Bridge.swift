@@ -20,6 +20,7 @@ struct Request: Decodable {
     let id: String?
     let host: Int32?
     let stamp: String?
+    let foreground: Bool?
     let language: String?
     let x: Double?
     let y: Double?
@@ -77,10 +78,12 @@ func capture(_ win: Window, fast: Bool) async throws -> Object {
     config.height = Int(win.bounds.height*ratio)
     config.showsCursor = false
     config.ignoreShadowsSingleWindow = true
+    let foreground = NSWorkspace.shared.frontmostApplication?.processIdentifier == win.pid &&
+        windows().first(where:{ $0.pid == win.pid })?.id == win.id
     let image = try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config)
     guard let jpeg = NSBitmapImageRep(cgImage:image).representation(using:.jpeg,properties:[.compressionFactor:0.88])
     else { throw fail("captureFailed") }
-    return ["stamp":win.stamp, "name":win.name, "width":image.width, "height":image.height, "image":jpeg.base64EncodedString(),
+    return ["stamp":win.stamp, "foreground":foreground, "name":win.name, "width":image.width, "height":image.height, "image":jpeg.base64EncodedString(),
             "labels":fast ? [] : try recognize(image), "controls":fast ? [] : controls(win)]
 }
 
@@ -397,6 +400,15 @@ struct Bridge {
             let targets = windows().filter { $0.pid != request.host && $0.pid != getpid() }
             if request.op == "list" { reply(["targets":targets.map { ["id":$0.key,"name":$0.name] }]) }
             guard let win = targets.first(where:{$0.key==request.id}) else { throw fail("refresh") }
+            if request.op == "check", request.foreground == true {
+                // AppKit hides the first responder's focus ring while the
+                // assistant has focus. Match the reviewed activation state
+                // before comparing pixels, without relaxing the comparison.
+                guard win.stamp == request.stamp, targets.first(where: { $0.pid == win.pid })?.id == win.id,
+                      let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                      front == request.host || front == win.pid else { throw fail("refresh") }
+                if front != win.pid { _ = try await focus(win) }
+            }
             if request.op == "capture" || request.op == "check" { reply(try await capture(win,fast:request.op=="check")) }
             if request.op == "locate" {
                 guard request.stamp == win.stamp else { throw fail("refresh") }

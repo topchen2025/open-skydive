@@ -99,13 +99,13 @@ export class Desktop implements Driver {
   async capture(id:string,signal:AbortSignal) {
     const target = this.available.find(item=>item.id===id)
     if (!target) throw new Issue("refresh")
-    const {image,width,height,stamp,labels,name,controls} = await call("capture",{id},signal)
+    const {image,width,height,stamp,labels,name,controls,foreground} = await call("capture",{id},signal)
     const grid = pixels(image)
     if (!grid.some((v,i)=>i%4!==3 && v>16)) throw new Issue("captureFailed")
     const items = windows ? await recognize(image,width,height,signal) : labels
     // A tab can navigate without changing the native window ID.
     const current=name?{id,name}:target
-    return {target:current,image,width,height,stamp,labels:mergeLabels(items,controls),token:randomUUID(),time:Date.now()}
+    return {target:current,image,width,height,stamp,foreground,labels:mergeLabels(items,controls),token:randomUUID(),time:Date.now()}
   }
 
   async placement(id:string,stamp:string,signal:AbortSignal) {
@@ -115,7 +115,7 @@ export class Desktop implements Driver {
 
   async act(...[frame,action,signal]:Parameters<Driver["act"]>) {
     const id = frame.target.id
-    const fresh = await call("check",{id},signal)
+    const fresh = await call("check",{id,stamp:frame.stamp,foreground:frame.foreground},signal)
     if (fresh.stamp !== frame.stamp || !unchanged(pixels(frame.image),pixels(fresh.image),action)) {
       throw new Issue("refresh")
     }
