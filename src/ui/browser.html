@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'">
+<title>Open Skydive · Web</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  form {display:flex;height:55px;gap:5px;padding:9px 12px;border-bottom:1px solid #d9dfeb}
+  input {border:1px solid #d9dfeb;background:white;border-radius:10px;min-width:120px;flex:1;padding:0 14px;font-size:14px;user-select:text}
+  .primary {min-height:36px;margin-left:4px}
+  button {font-size:18px}
+  .primary {font-size:14px}
+  div {margin:auto;max-width:470px;text-align:center}
+  h2 {margin-top:20px;font-size:26px}
+  p {font-size:15px}
+  #error {color:#b33d21}
+</style>
+<form>
+  <button id="back" type="button">←</button>
+  <button id="forward" type="button">→</button>
+  <button id="refresh" type="button">↻</button>
+  <input id="address" placeholder="https://" spellcheck="false" autocomplete="off" autofocus>
+  <button id="go" type="submit">→</button>
+  <button id="share" type="button" class="primary" disabled>Use this page</button>
+</form>
+<div>
+  <img src="mark.svg" width="62" alt="">
+  <h2>Open Skydive · Web</h2>
+  <p id="explain"></p>
+  <p id="error" role="alert"></p>
+</div>
+<script src="browser.js"></script>
+</html>

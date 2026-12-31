@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Skydive</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <img src="mark.svg" width="32" alt=""><strong>Open Skydive</strong>
+    <div class="grow"></div>
+    <kbd id="shortcut"></kbd>
+    <button id="language" class="quiet"></button>
+    <button id="pin" class="icon" data-icon="pin" data-tip="pin" aria-pressed="false"></button>
+    <button id="settings" class="icon" data-icon="settings" data-tip="settings"></button>
+  </header>
+  <main>
+    <section class="viewer">
+      <div class="bar">
+        <button id="source"><i data-icon="window"></i><span id="title"></span><i data-icon="chevron"></i></button>
+        <span id="demoBadge" data-t="demo"></span>
+        <div class="grow"></div>
+        <button class="icon" id="site" data-icon="globe" data-tip="website"></button>
+        <button class="icon" id="labels" aria-pressed="false" data-icon="scan" data-tip="labels"></button>
+        <button class="icon" id="refresh" data-icon="refresh" data-tip="refresh"></button>
+      </div>
+      <div id="stage">
+        <div id="preview">
+          <div id="trip">
+            <div class="nav"><i data-icon="compass"></i> Waypoint <span class="grow"></span><span data-t="myTrips"></span><span class="avatar">J</span></div>
+            <div class="lake"></div>
+            <div class="details">
+              <div class="row">
+                <div><div class="eyebrow" data-t="italy"></div><h1 data-t="lake"></h1></div>
+                <div class="grow"></div>
+                <button id="saveTrip" data-label="1"><i data-icon="heart"></i><span></span></button>
+              </div>
+              <div class="tripInfo"><i data-icon="calendar"></i><span data-t="dates"></span><b>·</b><i data-icon="users"></i><span data-t="travelers"></span></div>
+              <div class="tripNote" data-label="2"><i data-icon="pencil"></i><span id="note"></span></div>
+            </div>
+          </div>
+          <img id="shot" hidden alt="">
+          <div id="boxes"></div>
+          <div id="pointer" hidden><i data-icon="cursor"></i><span id="pointerText"></span></div>
+        </div>
+        <div id="empty" hidden><i data-icon="window"></i><p data-t="empty"></p><button id="choose" data-t="choose" class="primary"></button></div>
+      </div>
+      <div class="status">
+        <i data-icon="shield"></i><span id="privacy"></span>
+        <div class="grow"></div>
+        <button id="inspect"><i data-icon="list"></i><span></span></button>
+      </div>
+    </section>
+    <section class="assistant">
+      <div class="bar">
+        <i data-icon="spark"></i><strong data-t="assistant"></strong>
+        <div class="grow"></div>
+        <button id="clear" class="icon" data-icon="clear" data-tip="clear"></button>
+      </div>
+      <div class="response" aria-live="polite">
+        <div id="conversation"></div>
+        <div id="plan" hidden>
+          <div class="badge"><i data-icon="cursor"></i><span id="kind"></span></div>
+          <h2 id="headline"></h2>
+          <p id="detail"></p>
+          <div class="actions" id="actions">
+            <button id="confirm" class="primary"></button>
+            <button id="cancel" class="outline" data-t="cancel"></button>
+          </div>
+        </div>
+        <div id="help">
+          <h2 id="helpTitle"></h2><p id="helpText"></p>
+          <div id="examples"></div>
+        </div>
+        <div id="notice" hidden><i data-icon="check"></i><div><strong></strong><p></p></div></div>
+      </div>
+      <form id="composer">
+        <div id="modes"><select id="mode" data-tip="mode"></select><button type="button" class="icon" data-icon="sliders" data-tip="settings" id="configure"></button></div>
+        <div id="entry">
+          <textarea rows="2" id="input" maxlength="500" autocomplete="off" spellcheck="false"></textarea>
+          <div class="row">
+            <button type="button" class="icon" id="mic" data-icon="mic" data-tip="mic"></button>
+            <span id="hint"></span><div class="grow"></div>
+            <button id="send" data-icon="arrow" class="primary icon" data-tip="submit"></button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </main>
+  <dialog id="picker"><div class="bar"><h2 data-t="choose"></h2><div class="grow"></div><button class="icon close" data-icon="x" data-tip="close"></button></div>
+    <p data-t="pickHint"></p><input id="filter" type="search" autocomplete="off"><div id="windows"></div>
+  </dialog>
+  <dialog id="preferences">
+    <div class="bar"><h2 data-t="settings"></h2><div class="grow"></div><button class="icon close" data-icon="x" data-tip="close"></button></div>
+    <p data-t="prefHint"></p>
+    <label><span data-t="provider"></span><select id="provider"></select></label>
+    <label><span data-t="model"></span><input id="model" spellcheck="false" autocomplete="off" maxlength="180"></label>
+    <label><span data-t="url"></span><input id="url" spellcheck="false" autocomplete="off" maxlength="512"></label>
+    <label><span data-t="key"></span><input id="key" type="password" autocomplete="new-password" maxlength="4096"></label>
+    <div class="row"><small data-t="storage"></small><div class="grow"></div><button class="quiet" id="forget" data-t="forget"></button></div>
+    <p id="configMessage" role="status"></p>
+    <div class="row"><button class="quiet" id="reset" data-t="defaults"></button><div class="grow"></div><button class="outline" id="test" data-t="test"></button><button class="primary" id="save" data-t="save"></button></div>
+  </dialog>
+  <dialog id="review">
+    <div class="bar"><h2 id="reviewTitle"></h2><div class="grow"></div><button class="icon close" data-tip="close" data-icon="x"></button></div>
+    <p id="explain"></p><div class="summary" id="summary"></div>
+    <img id="imageReview" alt="" hidden>
+    <div id="toggleRow" class="row"><button id="all" class="quiet" data-t="all"></button><button id="none" class="quiet" data-t="none"></button></div>
+    <div id="records"></div>
+    <div class="row"><span id="count"></span><div class="grow"></div><button class="outline close" data-t="close"></button><button id="approve" class="primary"></button></div>
+  </dialog>
+  <div id="busy" hidden role="status"><div class="spinner"></div><span></span><button id="stop" data-t="stop"></button></div>
+</body>
+</html>

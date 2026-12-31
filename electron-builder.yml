@@ -1,0 +1,58 @@
+appId: io.github.topchen2025.openskydive
+productName: Open Skydive
+directories:
+  output: artifacts
+artifactName: Open-Skydive-${version}-${os}-${arch}.${ext}
+npmRebuild: false
+asar: true
+files:
+  - dist/main/**
+  - dist/core/**
+  - dist/ui/index.html
+  - dist/ui/app.js
+  - dist/ui/style.css
+  - dist/ui/browser.*
+  - dist/ui/*.svg
+  - LICENSE
+  - "!node_modules/@tesseract.js-data/**"
+  - "!node_modules/tesseract.js/dist/**"
+mac:
+  icon: assets/icon.png
+  category: public.app-category.productivity
+  minimumSystemVersion: "14.0"
+  identity: "-"
+  hardenedRuntime: false
+  notarize: false
+  target: dmg
+  files:
+    - dist/main/**
+    - "!node_modules/**"
+  extraResources:
+    - from: native/bin/bridge
+      to: bridge
+  extendInfo:
+    NSMicrophoneUsageDescription: "Dictate an instruction on this Mac. Audio is never sent to an AI provider."
+    NSSpeechRecognitionUsageDescription: "Transcribe your instruction using on-device speech recognition."
+    NSScreenCaptureUsageDescription: "Read only the window you choose to share."
+dmg:
+  writeUpdateInfo: false
+  window:
+    width: 540
+    height: 360
+win:
+  icon: assets/icon.png
+  target: nsis
+  files:
+    - dist/ocr/**
+  asarUnpack:
+    - node_modules/**
+    - dist/ocr/**
+  extraResources:
+    - from: native/bin/windows
+      to: windows
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

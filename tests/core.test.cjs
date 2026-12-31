@@ -1,0 +1,171 @@
+const test=require("node:test")
+const assert=require("node:assert/strict")
+const {Session}=require("../dist/core/session")
+const {cleanLabels,localIntent,parseIntent,validText}=require("../dist/core/intent")
+const {unchanged,verifyPage}=require("../dist/core/guard")
+const {webAddress}=require("../dist/core/address")
+const {validate,requestFor,responseText,providers,complete}=require("../dist/core/providers")
+const http=require("node:http")
+
+const labels=cleanLabels(["Downloads","个人中心","Settings","Settings"].map((text,i)=>
+  ({text,x:0.1+i*0.2,y:0.2,w:0.14,h:0.1})))
+const frame={labels,stamp:"local metadata",token:"once",time:1000,image:"aW1hZ2U=",width:100,height:80,
+  target:{name:"private title",id:"1:1"}}
+const query={token:frame.token,instruction:"Click Downloads",sharing:"text",omit:[]}
+function session(clock=()=>2000){
+  const calls=[]
+  const worker=new Session({capture:async()=>frame,act:async(_,step)=>calls.push(step)},clock)
+  return {worker,calls}
+}
+const click=async()=>'{"kind":"click","label":1}'
+
+test("English and Chinese commands resolve only visible labels",()=>{
+  assert.equal(localIntent("Click downloads",labels,"en").label,1)
+  assert.equal(localIntent("点击 个人中心。",labels,"zh").label,2)
+  assert.equal(localIntent("指向 #2",labels,"zh").kind,"point")
+  assert.equal(localIntent("Find Downloads",labels,"en").kind,"point")
+  assert.equal(localIntent("scroll up",labels,"en").direction,"up")
+  assert.equal(localIntent("向下滚动",labels,"zh").direction,"down")
+  assert.equal(localIntent("输入 明天出发！",labels,"zh").text,"明天出发！")
+  assert.match(localIntent("click Settings",labels,"en").message,/#3/)
+  assert.throws(()=>localIntent("click #600",labels,"en"),/noMatch/)
+})
+test("Invalid ranges and overlong input fail closed",()=>{
+  assert.equal(cleanLabels([{text:"OK",x:0.9,w:0.4,y:0.2,h:0.2}]).length,0)
+  for (const value of [null,"",123,"\r","\t","one\ntwo","a".repeat(501),"\u202e"])
+    assert.equal(validText(value),false)
+  assert.equal(validText("a".repeat(500)),true)
+})
+test("Only one constrained UI proposal per response",()=>{
+  for(const raw of ["html","{}","null",'[{"kind":"click","label":1}]',
+    '{"kind":"click","label":100}', '{"kind":"click","x":-1,"y":0.1}',
+    '{"kind":"type","text":"press\\nreturn"}','{"kind":"shell","text":"no"}',
+    '{"kind":"click","label":"1"}','{"kind":"scroll","direction":"left"}'])
+    assert.throws(()=>parseIntent(raw,labels,"image"),/invalidPlan/)
+  assert.equal(parseIntent('```json\n{"kind":"point","label":1}\n```',labels,"text").label,1)
+  const raw='{"kind":"click","x":0.7,"y":0.5}'
+  assert.throws(()=>parseIntent(raw,labels,"text"))
+  assert.equal(parseIntent(raw,labels,"image").x,0.7)
+})
+test("Captures and proposals are single-use and separate from execution",async()=>{
+  const {worker,calls}=session()
+  const view=await worker.capture("1:1")
+  assert.equal(view.stamp,undefined)
+  const proposal=await worker.plan({...query,sharing:"local"},"en",async()=>assert.fail())
+  assert.equal(calls.length,0)
+  await worker.execute(proposal.ticket)
+  assert.equal(calls.length,1)
+  await assert.rejects(worker.execute(proposal.ticket),/refresh/)
+  await assert.rejects(worker.plan(query,"en",click),/refresh/)
+})
+test("Expired and canceled requests cannot act",async()=>{
+  const {worker,calls}=session(()=>121001)
+  await worker.capture("1:1")
+  const proposal=await worker.plan(query,"en",click)
+  await assert.rejects(worker.execute(proposal.ticket),/refresh/)
+  const pending=worker.plan(query,"en",click)
+  worker.cancel(true)
+  await assert.rejects(pending,{name:"AbortError"})
+  assert.equal(calls.length,0)
+})
+test("A model cannot replace the requested button, ID, direction or draft",async()=>{
+  const {worker,calls}=session()
+  await worker.capture("1:1")
+  for(const [instruction,reply] of [
+    ["Click Downloads",{kind:"click",label:2}],["点击 #2",{kind:"click",label:1}],
+    ["Find Downloads",{kind:"click",label:1}],["Type cat",{kind:"type",text:"dog"}],
+    ["Scroll down",{kind:"scroll",direction:"up"}]
+  ]) {
+    await assert.rejects(worker.plan({...query,instruction},"en",async()=>JSON.stringify(reply)),/mismatch/)
+  }
+  assert.equal(calls.length,0)
+})
+test("Text requests contain no image, titles, excluded labels or window IDs",async()=>{
+  const {worker}=session()
+  await worker.capture("1:1")
+  await worker.plan({...query,omit:[2]},"en",async prompt=>{
+    assert.equal(prompt.image,undefined)
+    assert.doesNotMatch(JSON.stringify(prompt),/个人中心|1:1|private title|aW1hZ2U=/)
+    return click()
+  })
+  await assert.rejects(worker.plan({...query,omit:[1]},"en",click),/invalidPlan/)
+  await assert.rejects(worker.plan({...query,sharing:"image",omit:[2]},"en",click),/hidden/)
+  await worker.plan({...query,sharing:"image"},"zh",async prompt=>{
+    assert.equal(prompt.image,frame.image)
+    return click()
+  })
+})
+test("A replacement prompt invalidates the previous confirmation",async()=>{
+  const {worker,calls}=session()
+  await worker.capture("1:1")
+  const p=await worker.plan(query,"en",click)
+  await worker.plan(query,"zh",async()=>'{"kind":"answer","message":"Done"}')
+  await assert.rejects(worker.execute(p.ticket),/refresh/)
+  assert.equal(calls.length,0)
+})
+test("A stale target or different page fails, unrelated animation can pass",()=>{
+  const image=Buffer.alloc(128*80*4), other=Buffer.from(image)
+  const action={kind:"click",x:0.5,y:0.5,label:1}
+  assert.equal(unchanged(image,other,action),true)
+  other.fill(255,0,128*10*4)
+  assert.equal(unchanged(image,other,action),false)
+  assert.equal(unchanged(image,other,action,true),true)
+  other.fill(255,128*40*4,128*41*4)
+  assert.equal(unchanged(image,other,action,true),false)
+  const stamp=(page,targets)=>JSON.stringify({page,targets})
+  const before=stamp("a",[["Downloads","/downloads"],"one"])
+  assert.equal(verifyPage(before,stamp("a",["two",["Downloads","/downloads"]]),action),true)
+  assert.equal(verifyPage(before,stamp("a",[["Downloads","/changed"]]),action),false)
+  assert.equal(verifyPage(before,stamp("b",[["Downloads","/downloads"]]),action),false)
+})
+test("Website navigation permits HTTPS and loopback development servers",()=>{
+  for (const value of ["https://www.python.org/","http://127.0.0.1:5173/","http://[::1]/"])
+    assert.equal(webAddress(value),value)
+  for (const value of ["file:///Applications","http://example.org","javascript:noop","https://user:pass@host/",""])
+    assert.equal(webAddress(value),undefined)
+})
+test("Provider URLs reject credentials, external cleartext and local profile redirects",()=>{
+  const provider=providers.find(p=>p.id==="ollama")
+  for (const endpoint of ["https://example.org","http://192.168.1.2","http://secret@localhost","http://localhost/?key=k"])
+    assert.throws(()=>validate({...provider,endpoint}),/badProfile/)
+  assert.equal(validate({...provider,endpoint:"http://localhost:11434/v1/"}).endpoint,"http://localhost:11434/v1")
+})
+for(const p of providers) test(p.id+" request and response contract",()=>{
+  const provider=p.id==="custom"?validate({...p,endpoint:"https://test.invalid/v1",model:"m"}):validate(p)
+  const message={system:"rules",user:"words",image:p.vision?"eHg=":undefined}
+  const {body,url,headers}=requestFor(provider,"key",message)
+  assert.match(JSON.stringify(body),/words/)
+  assert.equal(JSON.stringify(body).includes("eHg="),p.vision)
+  if (!p.vision) assert.throws(()=>requestFor(provider,"key",{...message,image:"a"}),/noVision/)
+  if (p.protocol==="anthropic") {
+    assert.ok(url.endsWith("/messages"))
+    assert.equal(headers["x-api-key"],"key")
+    assert.equal(responseText(p.protocol,{content:[{type:"text",text:"ok"}]}),"ok")
+  } else if (p.protocol==="gemini") {
+    assert.ok(url.endsWith(":generateContent"))
+    assert.equal(headers["x-goog-api-key"],"key")
+    assert.equal(responseText(p.protocol,{candidates:[{content:{parts:[{text:"ok"}]}}]}),"ok")
+  } else {
+    assert.ok(url.endsWith("/chat/completions"))
+    assert.equal(headers.Authorization,"Bearer key")
+    assert.equal(responseText(p.protocol,{choices:[{message:{content:"ok"}}]}),"ok")
+  }
+})
+test("Network failures are bounded and a redirect cannot forward credentials",async()=>{
+  const seen=[]
+  const server=http.createServer((req,res)=>{
+    seen.push(req.url)
+    if (req.url.startsWith("/go/")) res.writeHead(307,{location:"/next"})
+    else if (req.url.startsWith("/bad/")) res.writeHead(401)
+    else res.writeHead(200)
+    res.end("not JSON")
+  })
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve))
+  try {
+    for(const [route,code] of [["go",/network/],["bad",/unauthorized/],["ok",/badResponse/]]){
+      const p=validate({id:"custom",model:"test",endpoint:"http://127.0.0.1:"+server.address().port+"/"+route})
+      await assert.rejects(complete(p,"fixture",{system:"hi",user:"hi"},new AbortController().signal),code)
+    }
+    assert.equal(seen.length,3)
+  } finally { server.close() }
+})
