@@ -7,8 +7,16 @@ const { _electron } = require("playwright")
 
 const profile = mkdtempSync(path.join(tmpdir(),"skydive-test-"))
 const received=[]
+const queries=[]
 let pageLoads=0
 const site = http.createServer((req,res)=>{
+  if(req.url.endsWith("/models")){
+    queries.push([req.method,req.url])
+    if (req.url==="/missing/models") { res.writeHead(404); return res.end() }
+    if (req.url==="/slow/models") return
+    res.setHeader("Content-Type","application/json")
+    return res.end(JSON.stringify({data:[{id:"second-model"},{id:"test-model"},{id:"test-model"},{id:"bad name"}]}))
+  }
   if(req.url==="/v1/chat/completions"){
     let body=""
     req.on("data",d=>body+=d)
@@ -87,15 +95,48 @@ async function test() {
     await canvas.click("#done")
     await main.bringToFront()
     console.log("✓ Float, expand, annotate and undo")
+    const initial=await main.evaluate(async()=> (await window.sky.settings()).value)
     await main.click("#settings")
     await main.selectOption("#provider","custom")
-    await main.fill("#model","test-model")
+    await main.fill("#url",address+"/missing")
+    assert.equal(queries.length,0)
+    await main.click("#browseModels")
+    await main.locator("#configMessage.error").filter({hasText:"manually"}).waitFor()
+    await main.fill("#model","manual")
     await main.fill("#url",address+"/v1")
+    await main.click("#browseModels")
+    await main.locator("#modelPicker").waitFor()
+    assert.equal(await main.innerText("#modelCount"),"2 / 2")
+    await main.press("#searchModels","ArrowDown")
+    await main.keyboard.press("ArrowDown")
+    assert.equal(await main.innerText("#modelRows :focus"),"test-model")
+    await main.fill("#searchModels","zzz")
+    assert.equal(await main.locator("#modelRows button").count(),0)
+    await main.fill("#searchModels","TEST")
+    await main.press("#searchModels","Enter")
+    await main.locator("#modelPicker").waitFor({state:"hidden"})
+    assert.equal(await main.inputValue("#model"),"test-model")
+    assert.deepEqual(queries,[["GET","/missing/models"],["GET","/v1/models"]])
+    assert.deepEqual(await main.evaluate(async()=> (await window.sky.settings()).value),initial)
     await main.click("#test")
     await main.waitForFunction(()=>document.querySelector("#configMessage").textContent==="Connection verified")
     await main.click("#preferences .close")
     assert.equal(received.length,1)
     assert.equal(received[0].messages[1].content,"OK")
+    assert.equal(received[0].model,"test-model")
+    await main.click("#settings")
+    await main.fill("#url",address+"/slow")
+    await main.click("#browseModels")
+    await main.locator("#browseModels:disabled").waitFor()
+    await main.click("#preferences .close")
+    await main.click("#settings")
+    assert.equal(await main.inputValue("#url"),address+"/v1")
+    await main.click("#browseModels")
+    await main.locator("#modelPicker").waitFor()
+    assert.equal(await main.innerText("#modelRows [aria-current]"),"test-model")
+    await main.click("#modelPicker .close")
+    await main.click("#preferences .close")
+    console.log("✓ List, filter, preview and cancel model selection, with manual fallback")
 
     const loading=app.waitForEvent("window",{predicate:w=>w.url().includes("browser.html"),timeout:10000})
     await main.click("#site")

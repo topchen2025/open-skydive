@@ -201,11 +201,21 @@ dialog .primary,dialog .outline { min-height:38px }
 input[type=checkbox] { width:16px;height:16px;flex-shrink:0;accent-color:var(--accent) }
 #configMessage { font-size:13px; min-height:20px; margin:8px 0 12px; color:var(--ok) }
 small,#count { color:var(--muted); font-size:12px }
-#windows, #recentRows, #records { overflow-y:auto; min-height:52px; margin:14px -5px 0; padding:3px 5px; overscroll-behavior:contain }
-#windows button,#recentRows button { display:flex; width:100%; text-align:left; justify-content:flex-start; min-height:44px; font-size:14px; font-weight:475 }
+#modelRow { align-items:flex-end; margin-bottom:12px }
+#modelRow label { margin:0 }
+#browseModels { font-size:13px }
+#modelRows { max-height:min(310px,42vh) }
+#modelPicker>small { margin-top:12px; line-height:1.5 }
+#modelRows button span { white-space:normal; flex:1; min-width:0; overflow-wrap:anywhere; text-align:left }
+#modelRows button[aria-current=true] { color:var(--ring); background:var(--warm) }
+#modelRows button[aria-current=true]:hover { color:var(--ink) }
+#modelRows button:focus-visible { outline-offset:-3px }
+#modelCount { margin-right:8px }
+#windows, #recentRows, #records, #modelRows { overflow-y:auto; min-height:52px; margin:14px -5px 0; padding:3px 5px; overscroll-behavior:contain }
+#windows button,#recentRows button,#modelRows button { display:flex; width:100%; text-align:left; justify-content:flex-start; min-height:44px; font-size:14px; font-weight:475 }
 #windows button span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #windows button i { color:var(--muted) }
-#windows button:hover { background:var(--soft) }
+#windows button:hover,#modelRows button:hover { background:var(--soft) }
 #review { width:620px }
 #imageReview { max-width:100%; max-height:26vh; object-fit:contain; margin-bottom:10px }
 #toggleRow { justify-content:flex-end }

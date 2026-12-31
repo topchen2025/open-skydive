@@ -54,8 +54,12 @@ export class Config {
 
   get language() { return this.data.language }
 
-  get secret() {
-    const key = this.data.secrets[this.data.active]
+  get secret() { return this.secretFor(this.current) }
+
+  secretFor(profile:Profile) {
+    const stored=this.data.profiles.find(item=>item.id===profile.id)
+    if (!stored || stored.endpoint!==profile.endpoint) return ""
+    const key = this.data.secrets[profile.id]
     if (!key) return ""
     try { return safeStorage.decryptString(Buffer.from(key,"base64")) }
     catch { throw new Issue("storage") }

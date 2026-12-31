@@ -1,4 +1,5 @@
 import { Issue } from "../core/intent"
+import { icon } from "./icons"
 import type { API, Controls, Settings } from "../core/types"
 import { bind, button, dialog, el, input, select, text, value } from "./dom"
 
@@ -16,7 +17,73 @@ export function setupPreferences(api:API,ui:PreferencesView) {
   let settings=ui.get()
   const {t,errorMessage}=ui
 
+  let pending=0
+  let available:string[]=[]
+  function lock(locked:boolean) {
+    for(const control of document.querySelectorAll<HTMLInputElement>("#preferences input,#preferences select,#preferences button:not(.close)"))
+      control.disabled=locked
+  }
+
+  function showModels() {
+    const query=input("searchModels").value.toLowerCase().trim()
+    const rows=available.filter(id=>id.toLowerCase().includes(query))
+    const list=el("modelRows")
+    list.replaceChildren()
+    list.scrollTop=0
+    text("modelCount",rows.length+" / "+available.length)
+    if (!rows.length) list.textContent=t("noMatchingModel")
+    for (const name of rows) {
+      const item=document.createElement("button")
+      const label=document.createElement("span")
+      label.textContent=name
+      item.append(label)
+      if (name===input("model").value) {
+        item.append(icon("check"))
+        item.setAttribute("aria-current","true")
+      }
+      item.onclick=()=>{
+        input("model").value=name
+        dialog("modelPicker").close()
+        input("model").focus()
+      }
+      list.append(item)
+    }
+  }
+
+  async function browse() {
+    const ticket=++pending
+    const id=select("provider").value
+    const endpoint=input("url").value.trim()
+    lock(true)
+    el("configMessage").classList.remove("error")
+    text("configMessage",t("gettingModels"))
+    try {
+      const result=await api.listModels(id,endpoint,input("key").value)
+      if (ticket!==pending) return
+      available=value(result)
+      text("configMessage","")
+      text("modelSource",settings.providers.find(p=>p.id===id)!.name)
+      const search=input("searchModels")
+      search.value=""
+      search.placeholder=t("searchModels")
+      showModels()
+      dialog("modelPicker").showModal()
+      // Keep the search field still as the user narrows the results.
+      const list=el("modelRows")
+      list.style.height=list.offsetHeight+"px"
+      search.focus()
+    } catch (err) {
+      if (ticket!==pending) return
+      el("configMessage").classList.add("error")
+      text("configMessage",err instanceof Issue && ["modelError","badResponse"].includes(err.message)
+        ?t("noModels"):errorMessage(err))
+    } finally {
+      if (ticket===pending) lock(false)
+    }
+  }
+
   function form(reset=false) {
+    el("configMessage").classList.remove("error")
     const id=select("provider").value
     const defaults=settings.providers.find(p=>p.id===id)!
     const source=(!reset && settings.profiles.find(p=>p.id===id))||defaults
@@ -24,7 +91,9 @@ export function setupPreferences(api:API,ui:PreferencesView) {
     input("url").value=source.endpoint
     input("key").value=""
     button("forget").hidden=!settings.saved.includes(id)
-    input("key").placeholder=t(settings.saved.includes(id)?"savedKey":defaults.local?"optional":"noStored")
+    const saved=settings.profiles.find(p=>p.id===id)
+    const known=settings.saved.includes(id) && saved?.endpoint===source.endpoint
+    input("key").placeholder=t(known?"savedKey":defaults.local?"optional":"noStored")
     text("configMessage","")
   }
   function tab(controls:boolean) {
@@ -73,31 +142,69 @@ export function setupPreferences(api:API,ui:PreferencesView) {
   }
 
   async function save(test=false,forget=false) {
+    const ticket=++pending
     const profile={id:select("provider").value,model:input("model").value.trim(),endpoint:input("url").value.trim()}
-    for(const control of document.querySelectorAll<HTMLInputElement>("#preferences input,#preferences select,#preferences button:not(.close)"))
-      control.disabled=true
+    lock(true)
     el("configMessage").classList.remove("error")
     try {
-      settings=value(await api.save(profile,input("key").value,settings.language,forget))
-      ui.changed(settings)
+      const saved=value(await api.save(profile,input("key").value,settings.language,forget))
+      ui.changed(saved)
+      if (ticket!==pending) return
+      settings=saved
       form()
       if (test) {
         text("configMessage",t("testHint"))
-        value(await api.test())
+        const result=await api.test()
+        if (ticket!==pending) return
+        value(result)
         text("configMessage",t("connected"))
       } else if (!forget) {
         dialog("preferences").close()
         ui.saved(settings.active==="custom"?profile.model:settings.providers.find(p=>p.id===settings.active)!.name)
       }
     } catch(err) {
+      if (ticket!==pending) return
       el("configMessage").classList.add("error")
       text("configMessage",errorMessage(err))
     } finally {
-      for(const control of document.querySelectorAll<HTMLInputElement>("#preferences input,#preferences select,#preferences button:not(.close)"))
-        control.disabled=false
+      if (ticket===pending) lock(false)
     }
   }
 
+  bind("browseModels",()=>void browse())
+  input("searchModels").oninput=showModels
+  input("searchModels").onkeydown=event=>{
+    if (event.isComposing) return
+    const first=el("modelRows").querySelector("button")
+    if (event.key==="ArrowDown" && first) {
+      event.preventDefault()
+      first.focus()
+    }
+    if (event.key==="Enter" && first && !first.nextElementSibling) first.click()
+  }
+  el("modelRows").onkeydown=event=>{
+    if (!(event.target instanceof HTMLButtonElement)) return
+    if (event.key!=="ArrowUp" && event.key!=="ArrowDown") return
+    event.preventDefault()
+    const next=event.key==="ArrowUp"?event.target.previousElementSibling??input("searchModels"):event.target.nextElementSibling
+    if (next instanceof HTMLElement) next.focus()
+  }
+  dialog("modelPicker").onclose=()=>{
+    if (dialog("modelPicker").open) return
+    el("modelRows").replaceChildren()
+    el("modelRows").style.height=""
+    available=[]
+    input("searchModels").value=""
+  }
+  input("url").oninput=()=>{
+    const id=select("provider").value
+    const original=settings.profiles.find(p=>p.id===id)
+    const known=settings.saved.includes(id) && original?.endpoint===input("url").value.trim()
+    const local=settings.providers.find(p=>p.id===id)?.local
+    input("key").value=""
+    input("key").placeholder=t(known?"savedKey":local?"optional":"noStored")
+    text("configMessage","")
+  }
   bind("settings",openPreferences)
   bind("configure",openPreferences)
   bind("save",()=>void save())
@@ -110,6 +217,9 @@ export function setupPreferences(api:API,ui:PreferencesView) {
   select("provider").onchange=()=>form()
   dialog("preferences").onclose=()=>{
     if (dialog("preferences").open) return
+    pending++
+    lock(false)
+    if (dialog("modelPicker").open) dialog("modelPicker").close()
     input("key").value=""
     input("instructions").value=""
     void api.cancel(false)

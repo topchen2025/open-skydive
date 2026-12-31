@@ -11,13 +11,13 @@
 
 ## 下载
 
-| Open Skydive 0.3.0 | 安装方法 |
+| Open Skydive 0.3.1 | 安装方法 |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
-| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
+| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
 
-这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.3.0) 核对文件，也可以[从源码运行](#从源码运行)。
+这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.3.1) 核对文件，也可以[从源码运行](#从源码运行)。
 
 ## 第一次使用
 
@@ -64,7 +64,9 @@
 
 ## 接入模型
 
-需要总结页面、解释操作或判断下一步时，打开「设置 → 模型服务」。选服务商，核对地址和模型名称，按需填写密钥，然后点「保存并测试」。测试只发一条短消息。选择真实窗口或网页后，把「离线指令」切换为「文字」或「图像」，每次请求都能查看发送内容。
+1. 打开「设置 → 模型服务」，选服务商，核对 API 地址，按需填写密钥。
+2. 点「读取列表」，搜索并选择对话模型。这一步只请求模型清单，不发送屏幕内容。服务商不提供清单时，可以手填模型或推理接入点 ID。
+3. 点「保存并测试」，应用会发送一条简短的测试消息。选好窗口后，把「离线指令」切换为「文字」或「图像」，每次发送前都能检查内容。
 
 | 类型 | 服务预设 |
 | --- | --- |
@@ -72,7 +74,9 @@
 | 海外 | OpenAI、Anthropic Claude、Google Gemini、Mistral、OpenRouter |
 | 本地与自定义 | Ollama、LM Studio、兼容 OpenAI Chat Completions 的服务 |
 
-使用 Ollama（`http://127.0.0.1:11434/v1`）或 LM Studio（`http://127.0.0.1:1234/v1`）时，先启动本地服务，再填写实际加载的模型名称。外部接口需要 HTTPS。云端模型名称可以修改，请按账号和地区填写可用的模型或推理接入点 ID。图像模式需要支持视觉的模型。项目不提供共享密钥或推理额度。
+使用 Ollama（`http://127.0.0.1:11434/v1`）或 LM Studio（`http://127.0.0.1:1234/v1`）时，先启动本地服务，再选择实际加载的模型。外部接口需要 HTTPS。模型可用性取决于账号和地区，图像模式需要视觉模型。项目不提供共享密钥或推理额度。
+
+升级会保留已保存的地址和模型。要换用新版预设，如[腾讯混元 TokenHub](https://cloud.tencent.com/document/product/1823/130078) 或支持识图的 [DeepSeek Flash](https://api-docs.deepseek.com/guides/vision/)，请选择对应服务，点「恢复默认值」，核对地址、模型和密钥后再保存。
 
 知道按钮名称时，直接用离线指令，例如「点击搜索」。只知道颜色或外观时，可切换到图像模式，试试「点击蓝色按钮」。模型可能认错位置，确认前请核对橙色标记。
 

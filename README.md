@@ -11,13 +11,13 @@
 
 ## Download
 
-| Open Skydive 0.3.0 | Install |
+| Open Skydive 0.3.1 | Install |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
-| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
+| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.3.1/Open-Skydive-0.3.1-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
 
-These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.3.0) or [build from source](#build-from-source).
+These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.3.1) or [build from source](#build-from-source).
 
 ## Try it
 
@@ -64,7 +64,9 @@ A local task can have up to eight steps. Each step starts from a fresh view. Run
 
 ## Choose a model
 
-For questions, summaries or help finding the next step, open **Settings → Models**. Check the endpoint and model ID, enter your key if required, then choose **Save & test**. This sends a short test message without your screen. Select a window and switch **Offline** to **Text** or **Image**. Each request has its own preview.
+1. Open **Settings → Models**. Pick a provider, check its API address and enter a key if needed.
+2. Choose **List models** to search for a chat model. This requests the model list without sending anything from your screen. If your provider doesn't offer a list, enter a model or deployment ID by hand.
+3. Choose **Save & test** to send a short test message. Pick a window, then switch **Offline** to **Text** or **Image**. You can review each request before sending it.
 
 | Presets | Services |
 | --- | --- |
@@ -72,7 +74,9 @@ For questions, summaries or help finding the next step, open **Settings → Mode
 | International | OpenAI, Anthropic Claude, Google Gemini, Mistral, OpenRouter |
 | Local and custom | Ollama, LM Studio, OpenAI-compatible Chat Completions |
 
-For Ollama (`http://127.0.0.1:11434/v1`) or LM Studio (`http://127.0.0.1:1234/v1`), start the server and enter a loaded model's exact name. External endpoints require HTTPS. Cloud model IDs are editable starting points. Use a model or deployment available to your account and region. Image mode requires vision support. No API keys or inference credits are included.
+For Ollama (`http://127.0.0.1:11434/v1`) or LM Studio (`http://127.0.0.1:1234/v1`), start the server and choose a loaded model. External endpoints require HTTPS. Availability depends on your account and region. Image mode requires vision support. No API keys or inference credits are included.
+
+Updates keep your saved endpoints and models. To switch to a new preset such as [Tencent TokenHub](https://cloud.tencent.com/document/product/1823/130078) or [DeepSeek Flash with vision](https://api-docs.deepseek.com/guides/vision/), select the provider and choose **Reset fields**. Check the address, model and key before saving.
 
 When you know a label, try an offline command like `Click Search`. If you only know what the control looks like, use Image mode and try `Click the blue button`. Models can pick the wrong control. Check the orange marker before confirming.
 

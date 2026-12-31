@@ -4,7 +4,7 @@ const {Session}=require("../dist/core/session")
 const {cleanLabels,localIntent,parseIntent,validText}=require("../dist/core/intent")
 const {unchanged,verifyPage}=require("../dist/core/guard")
 const {webAddress}=require("../dist/core/address")
-const {validate,requestFor,responseText,providers,complete}=require("../dist/core/providers")
+const {validate,requestFor,responseText,providers,complete,modelNames,listModels}=require("../dist/core/providers")
 const http=require("node:http")
 
 const labels=cleanLabels(["Downloads","个人中心","Settings","Settings"].map((text,i)=>
@@ -368,4 +368,95 @@ test("Search box prefers an in-page field over browser navigation in either lang
   }
   const address={...labels[3],text:"Search by delivery address",role:"input"}
   assert.deepEqual(localIntent("点击搜索框",[site,address],"zh").options.labels,[site.id,address.id])
+})
+test("Vision presets use the current defaults and keep explicitly saved IDs",()=>{
+  for (const [id,model] of [["deepseek","deepseek-flash"],["hunyuan","hy4"],["gemini","gemini-3.6-flash"]]) {
+    const p=validate(providers.find(p=>p.id===id))
+    assert.equal(p.model,model)
+    if (id==="hunyuan") assert.equal(p.endpoint,"https://tokenhub.tencentmaas.com/v1")
+    assert.ok(JSON.stringify(requestFor(p,"fixture",{system:"rules",user:"text",image:"aW1hZ2U="}).body).includes("aW1hZ2U="))
+    assert.equal(validate({...p,model:"custom-name"}).model,"custom-name")
+  }
+})
+
+test("Model choices are bounded, deduplicated and valid as deployment IDs",()=>{
+  assert.deepEqual(modelNames("openai",{data:[{id:"a/b:4b"},null,{id:"a/b:4b"},{id:"a b"},{id:"<html>"},{id:"other"}]}),["a/b:4b","other"])
+  assert.deepEqual(modelNames("anthropic",{data:[{id:"claude-a"}]}),["claude-a"])
+  assert.deepEqual(modelNames("gemini",{models:[
+    {name:"models/embed",supportedGenerationMethods:["embedContent"]},
+    {name:"models/flash",supportedGenerationMethods:["generateContent"]},
+    {name:"flash"}
+  ]}),["flash"])
+  for(const result of [null,{}, {data:[{name:"x"}]}, {data:[{id:"x".repeat(181)}]}])
+    assert.throws(()=>modelNames("openai",result),/noModels/)
+  assert.equal(modelNames("openai",{data:Array.from({length:2100},(_,i)=>({id:"m"+i}))}).length,2000)
+})
+
+test("Model lists use provider authentication, never send a prompt and stop on redirects or cancellation",async()=>{
+  const requests=[]
+  const server=http.createServer((req,res)=>{
+    requests.push({headers:req.headers,path:req.url,method:req.method})
+    if (req.url.startsWith("/redirect/")) {
+      res.writeHead(302,{location:"/unexpected"})
+      return res.end()
+    }
+    res.end(JSON.stringify({data:[{id:"alpha"}],models:[{name:"models/alpha"}]}))
+  })
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve))
+  const base="http://127.0.0.1:"+server.address().port
+  const signal=new AbortController().signal
+  try {
+    for (const [id,header,key] of [["openai","authorization","Bearer fixture"],["claude","x-api-key","fixture"],
+      ["gemini","x-goog-api-key","fixture"],["ollama","authorization",undefined]]) {
+      const p=validate({id,endpoint:base+"/v1/",model:"unused"})
+      assert.deepEqual(await listModels(p,key?"fixture":"",signal),["alpha"])
+      const {headers,path,method}=requests.at(-1)
+      assert.equal(path,"/v1/models")
+      assert.equal(method,"GET")
+      assert.equal(headers[header],key)
+      assert.equal(headers["content-length"],undefined)
+      if (id==="claude") assert.ok(headers["anthropic-version"])
+    }
+    const remote=validate({id:"openai",endpoint:base+"/redirect",model:"m"})
+    await assert.rejects(listModels(remote,"",signal),/noKey/)
+    await assert.rejects(listModels(remote,"fixture",signal),/network/)
+    await assert.rejects(listModels(remote,"fixture",AbortSignal.abort()),/cancelled/)
+    assert.equal(requests.length,5)
+  } finally { server.close() }
+})
+
+test("Saved keys stay with the exact provider and endpoint, including previous presets",()=>{
+  const fs=require("node:fs")
+  const path=require("node:path")
+  const tmp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"skydive-settings-"))
+  const electron=require.resolve("electron")
+  const original=require.cache[electron]
+  const configPath=require.resolve("../dist/main/config")
+  const api={
+    app:{getPath:()=>tmp,getLocale:()=>"en",getVersion:()=>"test"},
+    safeStorage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:buf=>buf.toString()}
+  }
+  try {
+    require.cache[electron]={exports:api}
+    const {Config}=require(configPath)
+    const old={id:"hunyuan",model:"hunyuan-turbos-latest",endpoint:"https://api.hunyuan.cloud.tencent.com/v1"}
+    new Config().save(old,"fixture","en",false)
+    const config=new Config()
+    assert.equal(config.current.model,old.model)
+    assert.equal(config.secretFor({...old,model:"other"}),"fixture")
+    assert.equal(config.secretFor({...old,id:"custom"}),"")
+    assert.equal(config.secretFor({...old,endpoint:old.endpoint+"/other"}),"")
+    const preset=providers.find(p=>p.id===old.id)
+    assert.equal(config.secretFor(preset),"")
+    assert.equal(config.secret,"fixture")
+    assert.ok(!JSON.stringify(config.read()).includes("fixture"))
+    config.save(preset,"","en",false)
+    assert.equal(config.secret,"")
+    assert.deepEqual(config.read().saved,[])
+  } finally {
+    if (original) require.cache[electron]=original
+    else delete require.cache[electron]
+    delete require.cache[configPath]
+    fs.rmSync(tmp,{recursive:true,force:true})
+  }
 })

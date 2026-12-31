@@ -3,7 +3,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { Session } from "../core/session"
 import { Issue } from "../core/intent"
-import { complete } from "../core/providers"
+import { complete, listModels, validate } from "../core/providers"
 import type { API, Controls } from "../core/types"
 import { Desktop, closeOCR } from "./driver"
 import { Site, siteId } from "./site"
@@ -63,6 +63,11 @@ function handlers() {
     const result=config.customize(options,activate)
     nativeTheme.themeSource=result.controls.theme
     return result
+  })
+  register("listModels",(id,endpoint,secret)=>{
+    if (typeof secret!=="string" || secret.length>4096 || /[\r\n]/.test(secret)) throw new Issue("badProfile")
+    const profile=validate({id,endpoint,model:"list"})
+    return listModels(profile,secret.trim()||config.secretFor(profile),workspace.cancel())
   })
   register("test",async()=>{
     const signal=workspace.cancel()

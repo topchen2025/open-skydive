@@ -5,6 +5,7 @@ const api:API = {
   settings:()=>ipcRenderer.invoke("settings"),
   save:(...args)=>ipcRenderer.invoke("save",...args),
   customize:options=>ipcRenderer.invoke("customize",options),
+  listModels:(...args)=>ipcRenderer.invoke("listModels",...args),
   test:()=>ipcRenderer.invoke("test"),
   site:()=>ipcRenderer.invoke("site"),
   targets:()=>ipcRenderer.invoke("targets"),

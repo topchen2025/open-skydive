@@ -57,6 +57,7 @@ export type API = {
   settings(): Promise<Reply<Settings>>
   save(profile: Profile, secret: string, language: Language, forget: boolean): Promise<Reply<Settings>>
   customize(controls:Controls):Promise<Reply<Settings>>
+  listModels(id:string,endpoint:string,secret:string):Promise<Reply<string[]>>
   test(): Promise<Reply<string>>
   site(): Promise<Reply<void>>
   targets(): Promise<Reply<Target[]>>

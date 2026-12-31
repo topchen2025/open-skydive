@@ -120,9 +120,12 @@
     <div id="modelsPane">
     <p data-t="prefHint"></p>
     <label><span data-t="provider"></span><select id="provider"></select></label>
-    <label><span data-t="model"></span><input id="model" spellcheck="false" autocomplete="off" maxlength="180"></label>
     <label><span data-t="url"></span><input id="url" spellcheck="false" autocomplete="off" maxlength="512"></label>
     <label><span data-t="key"></span><input id="key" type="password" autocomplete="new-password" maxlength="4096"></label>
+    <div id="modelRow" class="row">
+      <label class="grow"><span data-t="model"></span><input id="model" spellcheck="false" autocomplete="off" maxlength="180"></label>
+      <button class="outline" id="browseModels" data-tip="modelsHint"><i data-icon="list"></i><span data-t="browseModels"></span></button>
+    </div>
     <div class="row"><small data-t="storage"></small><div class="grow"></div><button class="quiet" id="forget" data-t="forget"></button></div>
     </div>
     <div id="controlsPane" hidden>
@@ -141,6 +144,12 @@
     </div>
     <p id="configMessage" role="status"></p>
     <div class="row"><button class="quiet" id="reset" data-t="defaults"></button><div class="grow"></div><button class="outline" id="test" data-t="test"></button><button class="primary" id="save" data-t="save"></button><button class="primary" id="apply" data-t="save" hidden></button></div>
+  </dialog>
+  <dialog id="modelPicker" aria-labelledby="modelSource">
+    <div class="bar"><h2 id="modelSource"></h2><div class="grow"></div><small id="modelCount" role="status"></small><button class="icon close" data-icon="x" data-tip="close"></button></div>
+    <input id="searchModels" type="search" spellcheck="false" autocomplete="off" data-tip="searchModels">
+    <div id="modelRows"></div>
+    <small data-t="chooseChat"></small>
   </dialog>
   <dialog id="review">
     <div class="bar"><h2 id="reviewTitle"></h2><div class="grow"></div><button class="icon close" data-tip="close" data-icon="x"></button></div>
