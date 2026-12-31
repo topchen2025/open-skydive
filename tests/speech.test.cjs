@@ -108,6 +108,26 @@ test("A single utterance can act before it ends. Submission remains a separate r
   await assert.rejects(h.session.execute(review.plan.ticket),/refresh/)
 })
 
+test("A short search waits for a complete phrase and cannot press Enter by itself",async()=>{
+  const turns=new SpokenTurns()
+  assert.deepEqual(turns.push("搜一下科莫",false),[])
+  assert.deepEqual(turns.push("帮我搜一下科莫湖。",true),["点击搜索框","输入 科莫湖","按回车"])
+  assert.deepEqual(turns.push("输入「搜一下科莫湖」",true),["输入「搜一下科莫湖」"])
+  assert.deepEqual(turns.push("点搜索框，输入科莫湖，回车",true),["点一下搜索框","输入科莫湖","按回车"])
+  assert.deepEqual(turns.push("再往下滑一点",true),["往下滑一点"])
+  const h=harness()
+  h.heard("Search for Lake")
+  assert.deepEqual(h.run,[])
+  h.heard("Search for Lake Como actually search for Varenna",true)
+  const review=await h.result
+  assert.deepEqual(h.run,[["1","click",field],["2","type",field]])
+  assert.equal(review.plan.key,"Enter")
+  assert.deepEqual(review.rest,[])
+  assert.equal(h.updates.filter(kind=>kind==="corrected").length,1)
+  await h.session.execute(review.plan.ticket)
+  assert.equal(h.run[2][1],"press")
+})
+
 test("Cancel during countdown, mouse takeover and speech correction cannot leak a late action",async()=>{
   for(const kind of ["cancel","stop","takeover","correction"]) {
     let resume

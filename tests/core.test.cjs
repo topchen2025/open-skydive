@@ -9,7 +9,7 @@ const http=require("node:http")
 
 const labels=cleanLabels(["Downloads","个人中心","Settings","Settings"].map((text,i)=>
   ({text,x:0.1+i*0.2,y:0.2,w:0.14,h:0.1})))
-const frame={labels,foreground:true,stamp:"local metadata",token:"once",time:1000,image:"aW1hZ2U=",width:100,height:80,
+const frame={labels,foreground:true,focused:{x:.1,y:.2,w:.3,h:.04},stamp:"local metadata",token:"once",time:1000,image:"aW1hZ2U=",width:100,height:80,
   target:{name:"private title",id:"1:1"}}
 const query={token:frame.token,instruction:"Click Downloads",sharing:"text",omit:[]}
 function session(clock=()=>2000){
@@ -66,11 +66,49 @@ test("A plain answer to a screen question cannot authorize an action",async()=>{
   await assert.rejects(worker.plan({...query,instruction:"Type what?"},"en",async()=>"some text"),/invalidPlan/)
   assert.equal(calls.length,0)
 })
+test("Spoken follow-ups can begin a new instruction without creating an empty step",()=>{
+  assert.deepEqual(splitCommands("然后点一下搜索，再输入科莫湖"),["点一下搜索","输入科莫湖"])
+  assert.deepEqual(splitCommands("再往上滚两次"),["往上滚","往上滚"])
+  assert.deepEqual(splitCommands("Then, scroll down a little"),["scroll down a little"])
+  assert.deepEqual(splitCommands("再见"),["再见"])
+  assert.deepEqual(splitCommands("输入「然后点击，再按回车」"),["输入「然后点击，再按回车」"])
+  assert.throws(()=>splitCommands("；点击目的地"),/badText/)
+})
+test("An explicit role distinguishes a button from a field. Location questions only point",()=>{
+  for(const [name,where,click] of [["搜索","找一下搜索按钮在哪里","点击搜索按钮"],
+    ["Search","Where is the Search button?","Click the Search button"]]) {
+    const same=[{...labels[0],text:name,role:"input"},{...labels[1],text:name,role:"button"}]
+    assert.equal(localIntent(where,same,"en").label,2)
+    assert.equal(localIntent(where,same,"en").kind,"point")
+    assert.equal(localIntent(click,same,"en").label,2)
+    assert.equal(localIntent("Click "+name,same,"en").kind,"answer")
+  }
+})
+test("Scroll distance comes from the actual request, including when using a small model",async()=>{
+  for (const [instruction,direction,distance] of [
+    ["再往上翻一页","up","page"],["向下滑一点","down","small"],
+    ["Scroll back up a bit","up","small"],["Then scroll down one page","down","page"],
+    ["向上滚动","up",undefined]
+  ]) {
+    const local=localIntent(splitCommands(instruction)[0],labels,"zh")
+    assert.deepEqual([local.direction,local.distance],[direction,distance])
+    const {worker}=session()
+    await worker.capture("1:1")
+    const model=async()=>JSON.stringify({kind:"scroll",direction,distance:"large"})
+    const plan=await worker.plan({...query,instruction},"zh",model)
+    assert.deepEqual([plan.direction,plan.distance],[direction,distance])
+    await assert.rejects(worker.plan({...query,instruction},"zh",click),/mismatch/)
+  }
+  assert.throws(()=>localIntent("不要向下滚动",labels,"zh"),/noMatch/)
+  assert.throws(()=>localIntent("Scroll up and click",labels,"en"),/noMatch/)
+})
+
 test("Captures and proposals are single-use and separate from execution",async()=>{
   const {worker,calls}=session()
   const view=await worker.capture("1:1")
   assert.equal(view.stamp,undefined)
   assert.equal(view.foreground,undefined)
+  assert.equal("focused" in view,false)
   const proposal=await worker.plan({...query,sharing:"local"},"en",async()=>assert.fail())
   assert.equal(calls.length,0)
   await worker.execute(proposal.ticket)
@@ -82,15 +120,16 @@ test("Live previews keep activation and window identity checks in the driver",as
   const calls=[]
   const worker=new Session({
     capture:async()=>frame,
-    act:async state=>calls.push([state.foreground,state.stamp])
+    act:async state=>calls.push([state.foreground,state.stamp,state.focused])
   },()=>2000)
   await worker.capture("1:1")
   const view=await worker.observe(frame.token)
   assert.equal("foreground" in view,false)
+  assert.equal("focused" in view,false)
   assert.equal("stamp" in view,false)
   const plan=await worker.plan({...query,sharing:"local"},"en",click)
   await worker.execute(plan.ticket)
-  assert.deepEqual(calls,[[true,frame.stamp]])
+  assert.deepEqual(calls,[[true,frame.stamp,frame.focused]])
 })
 test("Expired and canceled requests cannot act",async()=>{
   const {worker,calls}=session(()=>121001)

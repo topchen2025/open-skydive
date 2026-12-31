@@ -9,6 +9,7 @@ const path=require("node:path")
 const {createInterface}=require("node:readline")
 const {setTimeout:pause}=require("node:timers/promises")
 const {_electron}=require("playwright")
+const waitForWindows=require("./wait-windows.cjs")
 
 async function test(){
   assert.equal(process.platform,"darwin")
@@ -21,14 +22,11 @@ async function test(){
   let fixture,app
   try {
     execFileSync("xcrun",["swiftc",path.join(__dirname,"window.swift"),"-o",binary])
-    fixture=spawn(binary,[token],{stdio:["pipe","pipe","inherit"]})
-    createInterface({input:fixture.stdout}).on("line",line=>lines.push(line))
     const reply=async()=>{
       for(let i=0;i<100 && !lines.length;i++) await pause(50)
       assert.ok(lines.length,"The test application did not respond")
       return lines.shift()
     }
-    await pause(1200)
     app=await _electron.launch({
       ...(entry?{executablePath:entry}:{}),
       args:[...(entry?[]:[path.resolve(__dirname,"..")]),"--user-data-dir="+path.join(temp,"profile"),"--lang=zh-CN"],
@@ -40,7 +38,16 @@ async function test(){
     if(await main.locator("html").getAttribute("lang")!=="zh-CN") await main.click("#language")
     await main.click("#existing")
     const item=main.locator("#windows button").filter({hasText:"Journey "+token})
+    await main.fill("#filter","Journey "+token)
+    assert.equal(await item.count(),0)
+    fixture=spawn(binary,[token],{stdio:["pipe","pipe","inherit"]})
+    createInterface({input:fixture.stdout}).on("line",line=>lines.push(line))
+    await waitForWindows(main,"Journey "+token)
+    await main.bringToFront()
+    await main.click("#refreshWindows")
     await item.waitFor()
+    assert.equal(await main.inputValue("#filter"),"Journey "+token)
+    console.log("✓ The open picker found a newly launched app without losing the filter")
     assert.equal(await item.count(),1)
     await item.click()
     await main.locator("#shot").waitFor()

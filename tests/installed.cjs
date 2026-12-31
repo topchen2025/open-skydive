@@ -6,13 +6,14 @@ const {mkdtempSync,rmSync}=require("node:fs")
 const {tmpdir}=require("node:os")
 const path=require("node:path")
 const {_electron,chromium}=require("playwright")
+const waitForWindows=require("./wait-windows.cjs")
 
 async function check(){
   const executablePath=process.argv[2]
   assert.ok(executablePath && path.isAbsolute(executablePath),"Pass the installed application's absolute path")
   const title="Sky form "+randomUUID().slice(0,8)
   const profile=mkdtempSync(path.join(tmpdir(),"skydive-installed-"))
-  let browser,app
+  let browser,secondBrowser,app
   try {
     browser=await chromium.launch({channel:"chrome",headless:false,args:["--window-size=1024,720"]})
     const page=await browser.newPage({viewport:null})
@@ -87,6 +88,35 @@ async function check(){
     }
     assert.equal(await page.locator("output").textContent(),expected)
     console.log("✓ Packaged app selected a separate Chrome window and completed a mixed-language form")
+    // Both inputs are ordinary fields. The second one must never receive
+    // text or a confirmation key that was previewed for the first.
+    await page.evaluate(()=>{
+      const first=document.querySelector("input")
+      first.value=""
+      const other=first.cloneNode()
+      other.placeholder="Origin"
+      other.onkeydown=e=>{document.querySelector("output").textContent=e.key}
+      document.querySelector("output").textContent=""
+      first.after(other)
+    })
+    for (const instruction of ["type Kyoto","press Enter"]) {
+      await main.bringToFront()
+      await main.click("#refresh")
+      await ready()
+      await main.fill("#input","Click Destination then "+instruction)
+      await main.press("#input","Enter")
+      await main.click("#confirm")
+      await main.locator("#progress").filter({hasText:"2 / 2"}).waitFor()
+      await main.bringToFront()
+      assert.equal(await page.evaluate(()=>document.activeElement.placeholder),"Destination")
+      await page.evaluate(()=>document.querySelectorAll("input")[1].focus())
+      await main.click("#confirm")
+      await main.locator("#notice.error").filter({hasText:"window changed"}).waitFor()
+      assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll("input,output"),e=>e.value)),["","",""])
+    }
+    await page.evaluate(()=>document.querySelectorAll("input")[1].remove())
+    console.log("✓ A changed input focus cancelled both typing and Enter in Chrome")
+
     // Use an empty password field on the same disposable fixture.
     await page.bringToFront()
     await page.evaluate(()=>{
@@ -214,17 +244,25 @@ async function check(){
     // A switch is a deliberate choice of an existing window, even if the
     // requested title has only one match. The command text never selects it.
     const otherTitle="Route notes "+randomUUID().slice(0,8)
-    const other=await browser.newPage({viewport:null})
+    // Two contexts can share a top-level browser window on Windows. Start
+    // two independent instances and wait for both OS titles before switching.
+    secondBrowser=await chromium.launch({channel:"chrome",headless:false,args:["--window-size=980,700"]})
+    const other=await secondBrowser.newPage({viewport:null})
     await other.setContent(`<!doctype html><title>${otherTitle}</title>
       <style>body{padding:60px;font:22px Arial}input{width:360px;padding:18px;font:28px Arial}</style>
       <h1>Route notes</h1><form onsubmit="event.preventDefault();document.querySelector('output').textContent+=this.querySelector('input').value">
       <input autocomplete="off" placeholder="Arrival" aria-label="Arrival"></form><output></output>`)
     await other.bringToFront()
     await main.bringToFront()
+    await waitForWindows(main,title,otherTitle)
     const change="Switch to "+otherTitle+" then click Arrival then type Zurich then press Enter then switch to previous window then find Trip planner"
     await main.fill("#input",change)
     await main.press("#input","Enter")
     await main.locator("#picker").waitFor()
+    assert.equal(await main.inputValue("#filter"),otherTitle)
+    assert.equal(await main.locator("#windows button").count(),1)
+    await main.click("#refreshWindows")
+    await main.locator("#windows button").filter({hasText:otherTitle}).waitFor()
     assert.equal(await main.inputValue("#filter"),otherTitle)
     assert.equal(await main.locator("#windows button").count(),1)
     assert.equal(await other.locator("input").inputValue(),"")
@@ -263,6 +301,7 @@ async function check(){
 
   } finally {
     if (app) await app.close()
+    if (secondBrowser) await secondBrowser.close()
     if (browser) await browser.close()
     rmSync(profile,{recursive:true,force:true,maxRetries:5})
   }

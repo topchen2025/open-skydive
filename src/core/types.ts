@@ -48,7 +48,7 @@ export type Intent =
   | { kind: "answer", message: string, options?: {kind:"click"|"point",labels:number[]} }
   | { kind: "point" | "click", x: number, y: number, label?: number, message: string }
   | { kind: "press", key:InputKey, message:string }
-  | { kind: "scroll", direction: "up" | "down", message: string }
+  | { kind: "scroll", direction: "up" | "down", distance?: "small" | "page", message: string }
   | { kind: "type", text: string, message: string }
 export type Plan = Intent & { ticket:string, last?:true }
 export type TalkEvent =

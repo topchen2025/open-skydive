@@ -43,9 +43,11 @@ struct Request: Decodable {
     let x: Double?
     let y: Double?
     let direction: String?
+    let distance: String?
     let key: String?
     let text: String?
     let field: FieldBox?
+    let expected: FieldBox?
     let nonce: String?
     let name: String?
 }
@@ -112,8 +114,15 @@ func capture(_ win: Window, fast: Bool) async throws -> Object {
     let image = try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config)
     guard let jpeg = NSBitmapImageRep(cgImage:image).representation(using:.jpeg,properties:[.compressionFactor:0.88])
     else { throw fail("captureFailed") }
-    return ["stamp":win.stamp, "foreground":foreground, "name":win.name, "width":image.width, "height":image.height, "image":jpeg.base64EncodedString(),
-            "labels":fast ? [] : try recognize(image), "controls":fast ? [] : controls(win)]
+    var result:Object = ["stamp":win.stamp, "foreground":foreground, "name":win.name, "width":image.width,
+                         "height":image.height, "image":jpeg.base64EncodedString()]
+    if !fast {
+        // Remember the focused field before OCR. Do not inspect its value.
+        result["focused"]=inputBounds(win)
+        result["labels"]=try recognize(image)
+        result["controls"]=controls(win)
+    }
+    return result
 }
 
 func attribute(_ el: AXUIElement, _ key: String) -> CFTypeRef? {
@@ -160,6 +169,23 @@ func targetWindow(_ ax:AXUIElement, _ win:Window) -> AXUIElement? {
         return win.name.hasSuffix(" — "+title.prefix(140))
     }
     return named.count==1 ? named[0] : nil
+}
+
+func inputBounds(_ win:Window) -> Object? {
+    guard AXIsProcessTrusted() else { return nil }
+    let app=AXUIElementCreateApplication(win.pid)
+    AXUIElementSetMessagingTimeout(app,0.15)
+    guard let element=attribute(app,kAXFocusedUIElementAttribute),
+          CFGetTypeID(element)==AXUIElementGetTypeID() else { return nil }
+    let item=element as! AXUIElement
+    guard let role=attribute(item,kAXRoleAttribute) as? String,
+          [kAXTextFieldRole,kAXTextAreaRole,kAXComboBoxRole].contains(role),
+          let window=attribute(item,kAXWindowAttribute), CFGetTypeID(window)==AXUIElementGetTypeID(),
+          matches(window as! AXUIElement,win.bounds), let rect=boundsOf(item),
+          rect.width>0, rect.height>0, rect.intersects(win.bounds) else { return nil }
+    let bounds=win.bounds
+    return ["x":(rect.minX-bounds.minX)/bounds.width,"y":(rect.minY-bounds.minY)/bounds.height,
+            "w":rect.width/bounds.width,"h":rect.height/bounds.height]
 }
 
 // OCR may combine adjacent buttons into a line. Supplement it with visible
@@ -299,6 +325,9 @@ func act(_ win: Window, _ req: Request) async throws {
               (attribute(el,kAXSubroleAttribute) as? String) != kAXSecureTextFieldSubrole,
               let window = attribute(el,kAXWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID(),
               matches(window as! AXUIElement,win.bounds) else { throw fail("notEditable") }
+        if let expected=req.expected {
+            guard let rect=boundsOf(el), expected.matches(rect,in:win) else { throw fail("refresh") }
+        }
         if req.op == "press" {
             let codes=["Enter":kVK_Return,"Tab":kVK_Tab,"Up":kVK_UpArrow,"Down":kVK_DownArrow,
                        "Left":kVK_LeftArrow,"Right":kVK_RightArrow]
@@ -389,8 +418,9 @@ func act(_ win: Window, _ req: Request) async throws {
         // host starts watching the pointer for user takeover.
         try await Task.sleep(nanoseconds:160_000_000)
     case "scroll":
+        let amount:Int32 = req.distance=="small" ? 100 : req.distance=="page" ? Int32(win.bounds.height*0.8) : 400
         guard let event = CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:1,
-             wheel1:req.direction=="up" ? 400 : -400,wheel2:0,wheel3:0) else { throw fail("controlPermission") }
+             wheel1:req.direction=="up" ? amount : -amount,wheel2:0,wheel3:0) else { throw fail("controlPermission") }
         event.location = location
         event.post(tap:.cghidEventTap)
     default: throw fail("invalidPlan")

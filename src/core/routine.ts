@@ -4,6 +4,8 @@ import type { Intent, Label, Snapshot } from "./types"
 export const maxSteps=8
 
 const verbs=String.raw`(?:switch\s+(?:(?:back\s+)?to\s|windows?|back\b)|切换到|切到|切回|切换窗口|press\s|hit\s|按(?:一下|下)?\s*(?:回车|回車|Enter|Tab|制表|向?[上下左右])|click\s|find\s|point\s|scroll\s|type\s|tap\s|fill\s|点击|点按|点一下|查找|指向|找到|输入|键入|(?:向|往)?[上下](?:滚动|滚|翻|滑))`
+const continuation=new RegExp(
+  String.raw`^(?:(?:and then|then|and)[,\s]+|(?:然后|接着|最后|再)[，,\s]*)(?=`+verbs+")","iu")
 const separator=new RegExp(
   String.raw`\s*(?:[;；→\n]|->|(?:[,，]\s*)?\b(?:and then|then|and)\s+|[，,、]?\s*(?:然后|接着|再|最后)|[，,、])\s*(?=`+verbs+")","giu")
 
@@ -11,7 +13,7 @@ const separator=new RegExp(
 // responses never reach it. Separators inside a quoted value are literal.
 export function splitCommands(input:string):string[] {
   const text=input.trim().replace(/^(?:please\s+|请(?:帮我)?|帮我|麻烦(?:你)?)(?=.+)/i,"").trim()
-    .replace(/^(?:first\s+|先)/i,"")
+    .replace(/^(?:first\s+|先)/i,"").replace(continuation,"")
   if (!text || text.length>500) throw new Issue("badText")
   const parts:string[]=[]
   let start=0, quote="",cursor=0
@@ -33,13 +35,25 @@ export function splitCommands(input:string):string[] {
     if (entry) return ["点击 "+entry[1],"输入 "+entry[2]]
     const fill=value.match(/^fill\s+(.{1,70}?)\s+with\s+(.+)$/iu)
     if (fill) return ["Click "+fill[1],"Type "+fill[2]]
-    const repeat=value.match(/^(scroll\s+(?:up|down)|(?:向|往)?[上下]滚动)\s*([2-8二两三四五六七八])\s*(?:次|times)$/iu)
+    const repeat=value.match(/^(scroll\s+(?:up|down)|(?:向|往)?[上下](?:滚动?|滑动?|翻))\s*([2-8二两三四五六七八])\s*(?:次|times)$/iu)
     if (repeat) return Array(Number(repeat[2].replace("两","2")) || "零一二三四五六七八".indexOf(repeat[2])).fill(repeat[1])
     return [value]
   })
   if (steps.length>maxSteps) throw new Issue("tooMany")
   if (!steps.every(validText)) throw new Issue("badText")
   return steps
+}
+
+// This shorthand is only for a complete local instruction. Never expand
+// a partial query, text copied from a page or a model's reply. Confirming
+// Enter remains a separate step even in continuous or voice mode.
+export function searchSteps(parts:string[]):string[] {
+  if (parts.length!==1) return parts
+  const query=parts[0].match(/^(?:搜(?:索)?一下|搜一搜|search for\s+)\s*([\p{L}\p{N}][\p{L}\p{M}\p{N} '\-]{0,59})[。.!！]?$/iu)
+  if (!query) return parts
+  const term=query[1].trim()
+  return parts[0].startsWith("搜")?["点击搜索框","输入 "+term,"按回车"]:
+    ["Click the search box","Type "+term,"Press Enter"]
 }
 
 // A window change is a user choice in the picker. No model response or
@@ -63,7 +77,7 @@ export function stepKey(step:Intent,view:Snapshot) {
   const grid=(n:number)=>Math.round(n*100)
   const screen=view.labels.map(b=>[b.text,grid(b.x),grid(b.y)]).sort()
   const action="x" in step ? [grid(step.x),grid(step.y)] :
-    step.kind==="type"?step.text:step.kind==="scroll"?step.direction:step.kind==="press"?step.key:null
+    step.kind==="type"?step.text:step.kind==="scroll"?[step.direction,step.distance]:step.kind==="press"?step.key:null
   return JSON.stringify([view.target.id,view.target.name,screen,step.kind,action])
 }
 

@@ -59,6 +59,20 @@ function requestedKey(text:string):InputKey|undefined {
   if (/^(?:right(?:arrow)?|arrowright|向?右(?:方向)?)$/u.test(key)) return "Right"
 }
 
+// A voice turn can be just "scroll down a little". Keep direction
+// explicit and choose from fixed distances, never a free-form wheel value.
+function scrollRequest(text:string):Extract<Intent,{kind:"scroll"}>|undefined {
+  const command=text.trim().replace(/[。！!.]$/u,"")
+  const zh=command.match(/^(?:往|向)?([上下])(?:滚动?|翻|滑动?)\s*(一点点|一点儿?|一些|一下|一页|页)?$/u)
+  const en=command.match(/^scroll\s*(?:back\s+)?(up|down)(?:\s+(a little(?: bit)?|a bit|slightly|(?:by )?(?:one|a) page))?$/iu)
+  const hit=zh??en
+  if (!hit) return
+  const direction=/^(?:up|上)$/iu.test(hit[1])?"up":"down"
+  const step:Extract<Intent,{kind:"scroll"}>={kind:"scroll",direction,message:""}
+  if (hit[2]) step.distance=/(?:page|页)$/iu.test(hit[2])?"page":"small"
+  return step
+}
+
 export function localIntent(input: string, labels: Label[], language: Language): Intent {
   const command = input.trim().replace(/[。！？!?.]$/u, "")
   const keyName=requestedKey(command)
@@ -71,12 +85,13 @@ export function localIntent(input: string, labels: Label[], language: Language):
     if (!validText(text)) throw new Issue("badText")
     return {kind:"type", text, message:""}
   }
-  if (/^(?:scroll\s*(up|down)|(?:向|往)?[上下](?:滚动|滚|翻页|翻|滑动|滑))$/i.test(command)) {
-    return {kind:"scroll", direction:/up|上/i.test(command) ? "up" : "down", message:""}
-  }
+  const scroll=scrollRequest(command)
+  if (scroll) return scroll
   const kind = /^(?:click\s|tap\s|点击|点按|点一下)/i.test(command) ? "click" : "point"
-  const term = command.replace(/^(?:(?:find|click|tap|show|point(?: at| to)?)\s+|(?:点击|点按|点一下|找到|查找|指向|定位|找一下)[：:\s]*)/iu,"")
+  const target = command.replace(/^(?:(?:find|click|tap|show|point(?: at| to)?)\s+|(?:点击|点按|点一下|找到|查找|指向|定位|找一下)[：:\s]*)/iu,"")
     .replace(/^[\s"'“「]+|[\s"'”」]+$/gu,"")
+  const term=kind==="point"?target.replace(/^where (?:is|are)\s+/iu,"")
+    .replace(/(?:在哪里|在哪儿?|在什么位置)(?:呢)?$/u,"").trim():target
   if (!term) throw new Issue("noMatch")
   const key = (text:string) => text.normalize("NFKC").toLowerCase().replace(/\s/gu,"")
   const q = key(term)
@@ -88,6 +103,15 @@ export function localIntent(input: string, labels: Label[], language: Language):
   // Prefer literal names. A natural field name can refer to the control's
   // role even when its label is a placeholder or is in another language.
   const spoken=term.replace(/^(?:on\s+)?(?:the\s+)?/i,"")
+  if (!exact.length) {
+    // "Search" can label both the form field and its submit button.
+    const named=spoken.match(/^(.+?)(按钮|链接| button| link)$/iu)
+    if (named) {
+      const role=/按钮|button/iu.test(named[2])?"button":"link"
+      const specific=labels.filter(item=>item.role===role && key(item.text)===key(named[1]))
+      if (specific.length) hits=specific
+    }
+  }
   const description=key(spoken)
   const field=/^(?:input(?:field|box)?|text(?:field|box)|输入框|文本框|编辑框|文本输入框)$/u.test(description)
   const search=/^(?:search(?:bar|field|box)|搜索(?:框|栏|输入框)|检索框|查询框)$/u.test(description)
@@ -147,7 +171,10 @@ export function parseIntent(raw: string, labels: Label[], mode: Sharing, questio
     if (key && result.key===key) return {kind,key,message}
     throw new Issue("invalidPlan")
   }
-  if (kind === "scroll" && (direction === "up" || direction === "down")) return {kind,direction,message}
+  if (kind === "scroll" && (direction === "up" || direction === "down")) {
+    const requested=scrollRequest(question)
+    return requested && requested.direction===direction?{...requested,message}:{kind,direction,message}
+  }
   if (kind === "point" || kind === "click") {
     if (label != null) {
       const item = labels.find(b => b.id === label)
@@ -164,13 +191,14 @@ export function parseIntent(raw: string, labels: Label[], mode: Sharing, questio
 export function constraint(command:string,labels:Label[],language:Language) {
   const key=requestedKey(command)
   if (key) return {kind:"press",key}
-  if (!/^(?:(?:click|find|point to|point at|type|scroll)\s|点击|点按|点一下|查找|指向|输入|键入|向上滚动|向下滚动)/iu.test(command.trim())) return
+  const scroll=scrollRequest(command)
+  if (scroll) return {kind:"scroll",direction:scroll.direction}
+  if (!/^(?:(?:click|find|point to|point at|type)\s|点击|点按|点一下|查找|指向|输入|键入)/iu.test(command.trim())) return
   try {
     const intent=localIntent(command,labels,language)
     if (intent.kind==="answer") return
     if ("label" in intent) return {kind:intent.kind,label:intent.label}
     if (intent.kind==="type") return {kind:intent.kind,text:intent.text}
-    if (intent.kind==="scroll") return {kind:intent.kind,direction:intent.direction}
   } catch { return }
 }
 

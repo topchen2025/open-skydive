@@ -518,6 +518,53 @@ async function test() {
     await act("按回车")
     assert.equal(await fixture("document.querySelector('output').textContent"),"Milano")
     console.log("✓ Reviewed Tab moved focus and Enter submitted exactly once in the private browser")
+    await fixture("document.querySelector('#query').value='';document.querySelector('#query').onkeydown=null;document.querySelector('output').textContent='';true")
+    await main.click("#refresh")
+    await wait()
+    await begin("帮我搜一下科莫湖")
+    for (const [index,label] of ["Search trips","科莫湖","Enter"].entries()) {
+      await main.locator("#progress").filter({hasText:(index+1)+" / 3"}).waitFor()
+      assert.ok((await main.innerText("#headline")).includes(label))
+      await main.bringToFront()
+      assert.equal(await fixture("document.querySelector('output').textContent"),"")
+      await main.click("#confirm")
+      await wait()
+    }
+    assert.equal(await fixture("document.querySelector('output').textContent"),"科莫湖")
+    console.log("✓ A short Chinese search used the page search box and waited before submitting")
+    await main.bringToFront()
+    await fixture("document.body.style.height='4700px';window.scrollTo(0,0);true")
+    await main.click("#refresh")
+    await wait()
+    await act("再往下滑一点")
+    const small=await fixture("window.scrollY")
+    await act("Then scroll down one page")
+    const large=await fixture("window.scrollY")-small
+    assert.ok(small>0 && large>small*2,JSON.stringify({small,large}))
+    console.log("✓ A small step scrolled",small,"pixels. A page scrolled",large)
+    await fixture("document.body.style.height='';window.scrollTo(0,0);true")
+    // No IDs or names. Swapping the focused node or replacing it with an
+    // identical copy must invalidate both typing and a reviewed key.
+    await fixture(`document.body.innerHTML='<form><input placeholder="Origin"><input placeholder="Destination"><button>Schedule</button></form><output></output>'
+      document.querySelector('form').onsubmit=e=>{e.preventDefault();document.querySelector('output').textContent='Submitted'}
+      true`)
+    for (const step of ["Type Kyoto","Press Enter","Type Milano"]) {
+      await fixture("document.querySelector('input').focus();true")
+      await main.bringToFront()
+      await main.click("#refresh")
+      await wait()
+      await begin(step)
+      if (step==="Type Milano") await fixture(`{
+        const old=document.querySelector('input'), next=old.cloneNode()
+        old.replaceWith(next)
+        next.focus()
+      };true`)
+      else await fixture("document.querySelectorAll('input')[1].focus();true")
+      await main.click("#confirm")
+      await main.locator("#notice.error").filter({hasText:"window changed"}).waitFor()
+      assert.deepEqual(await fixture("[...document.querySelectorAll('input,output')].map(e=>e.value)"),["","",""])
+    }
+    console.log("✓ Focus changes and replacing an anonymous input stopped typing and Enter")
     assert.deepEqual(errors,[])
     if(process.platform==="darwin"){
       await app.evaluate(({ipcMain,shell})=>{

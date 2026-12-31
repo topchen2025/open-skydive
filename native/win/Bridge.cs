@@ -15,7 +15,8 @@ using System.Windows.Forms;
 sealed class Reject(string code) : Exception(code);
 record FieldBox(double x, double y, double w, double h);
 record Request(string op, string? id, int host, string? stamp, string? language,
-               double? x, double? y, string? direction, string? text, bool? foreground, FieldBox? field, string? name, string? key);
+               double? x, double? y, string? direction, string? distance, string? text, bool? foreground,
+               FieldBox? field, FieldBox? expected, string? name, string? key);
 
 static class Bridge
 {
@@ -115,6 +116,22 @@ static class Bridge
         return list;
     }
 
+    // UI Automation can report focus before OCR completes. Keep just the
+    // bounds for the selected window so typing can verify its destination.
+    static FieldBox? InputBounds(Window win) {
+        try {
+            if (GetForegroundWindow()!=win.handle) return null;
+            var element=AutomationElement.FocusedElement;
+            if (element==null) return null;
+            var info=element.Current;
+            if (info.ProcessId!=win.pid || info.ControlType!=ControlType.Edit || info.IsOffscreen) return null;
+            var box=info.BoundingRectangle;
+            if (box.IsEmpty || box.Width<=0 || box.Height<=0) return null;
+            return new FieldBox((box.Left-win.rect.Left)/win.rect.Width,(box.Top-win.rect.Top)/win.rect.Height,
+                box.Width/win.rect.Width,box.Height/win.rect.Height);
+        } catch (ElementNotAvailableException) { return null; }
+    }
+
     static object Capture(Window win,bool check,bool preview=false) {
         bool foreground=GetForegroundWindow()==win.handle;
         int width = win.rect.Width, height = win.rect.Height;
@@ -135,7 +152,7 @@ static class Bridge
         p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,preview?74L:90L);
         bitmap.Save(stream,encoder,p);
         if (preview) return Convert.ToBase64String(stream.ToArray());
-        return new {win.stamp,win.name,foreground,controls=check?null:Controls(win),width=bitmap.Width,height=bitmap.Height,image=Convert.ToBase64String(stream.ToArray())};
+        return new {win.stamp,win.name,foreground,focused=check?null:InputBounds(win),controls=check?null:Controls(win),width=bitmap.Width,height=bitmap.Height,image=Convert.ToBase64String(stream.ToArray())};
     }
 
     // Keep rendering inside the selected HWND. Never capture the monitor or
@@ -280,6 +297,7 @@ static class Bridge
                 !element.Current.HasKeyboardFocus || !element.Current.IsEnabled ||
                 (element.Current.ControlType!=ControlType.Edit && element.Current.ControlType!=ControlType.Document))
                 throw new Reject("notEditable");
+            if (req.expected is {} original && !SameInput(win,element,original)) throw new Reject("refresh");
             if (req.op=="press") {
                 if (element.Current.ControlType!=ControlType.Edit) throw new Reject("notEditable");
                 ushort code=req.key switch {
@@ -323,7 +341,10 @@ static class Bridge
             throw new Reject("refresh");
         switch(req.op) {
             case "click": Send(win,[MouseEvent(2),MouseEvent(4)]); break;
-            case "scroll": Send(win,[MouseEvent(0x800,req.direction=="up" ? 480u : unchecked((uint)-480))]); break;
+            case "scroll":
+                int delta=req.distance switch { "small"=>120, "page"=>840, _=>480 };
+                Send(win,[MouseEvent(0x800,unchecked((uint)(req.direction=="up"?delta:-delta)))]);
+                break;
             default: throw new Reject("invalidPlan");
         }
     }

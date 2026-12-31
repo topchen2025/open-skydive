@@ -226,13 +226,13 @@ export class Desktop implements Driver {
   async capture(id:string,signal:AbortSignal) {
     const target = this.available.find(item=>item.id===id)
     if (!target) throw new Issue("refresh")
-    const {image,width,height,stamp,labels,name,controls,foreground} = await this.read("capture",{id},signal)
+    const {image,width,height,stamp,labels,name,controls,foreground,focused} = await this.read("capture",{id},signal)
     const grid = pixels(image)
     if (!grid.some((v,i)=>i%4!==3 && v>16)) throw new Issue("captureFailed")
     const items = windows ? await recognize(image,width,height,signal) : labels
     // A tab can navigate without changing the native window ID.
     const current=name?{id,name}:target
-    return {target:current,image,width,height,stamp,foreground,labels:mergeLabels(items,controls),token:randomUUID(),time:Date.now()}
+    return {target:current,image,width,height,stamp,foreground,focused,labels:mergeLabels(items,controls),token:randomUUID(),time:Date.now()}
   }
 
   async activate(id:string,name:string,signal:AbortSignal) {
@@ -254,7 +254,7 @@ export class Desktop implements Driver {
     if (quiet && !await quiet(id,signal)) throw new Issue("takeover")
     signal.throwIfAborted()
     const args = "x" in action ? {x:action.x,y:action.y,field} : action.kind === "type" ?
-      {text:action.text,field} : action.kind==="press" ? {key:action.key}:{direction:action.direction}
+      {text:action.text,field,expected:frame.focused} : action.kind==="press" ? {key:action.key,expected:frame.focused}:{direction:action.direction,distance:action.distance}
     await call(action.kind,{id,stamp:frame.stamp,...args},signal)
   }
 }

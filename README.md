@@ -45,14 +45,16 @@ The new browser uses a separate session that clears when you close its window. F
 | `Find Downloads` | Preview a target, then show it on screen |
 | `Click #3` | Preview a click by target number |
 | `Scroll down 2 times` | Preview two scrolls |
+| `Scroll down a little` or `Then scroll up one page` | Move a short distance or about one page. The exact distance depends on the app |
+| `Search for Lake Como` | Use the page’s search box and wait for you to confirm Enter |
 | `Click the search box, type Lake Como, then press Enter` | Fill the field and pause before pressing Enter |
 | `Switch to Itinerary, find Departure, then switch back` | Pick each window as you go and start from a fresh view |
 | `Fill Destination with Kyoto, then click Search` | Locate the field, enter text, then find the button again |
 | `点击目的地，然后输入京都，再点击搜索` | Run the same task in a Chinese interface |
 
-Part of a window title is enough to filter the picker. You choose the window even if there’s only one match. You can ask for Enter, Tab or an arrow key in an ordinary text field. Each keypress needs its own confirmation.
+Part of a window title is enough to filter the picker. If you just opened or restored a window, **Refresh window list** keeps the filter and your current task. You choose the window even if there’s only one match. You can ask for Enter, Tab or an arrow key in an ordinary text field. Each keypress needs its own confirmation.
 
-Click an unlabeled icon directly in the preview to mark it. Open **Text and controls** to filter the detected labels or pick between similar buttons. Use quotes around text that contains commands, such as `Type “Wait, then click Save”`. Typing requires a focused, editable, non-password field.
+Click an unlabeled icon directly in the preview to mark it. Open **Text and controls** to filter the detected labels or pick between similar buttons. Use quotes around text that contains commands, such as `Type “Wait, then click Save”`. Typing requires a focused, editable, non-password field. When the app can identify the focused field, it checks it again before typing or sending a key. Verify focus yourself, particularly in desktop apps that expose limited control information.
 
 ### While you work
 

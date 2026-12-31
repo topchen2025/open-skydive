@@ -1,6 +1,6 @@
 import type { API, Intent, Label, Plan, Reply, Settings, Sharing, Snapshot, Target } from "../core/types"
 import { Issue, localIntent } from "../core/intent"
-import { canAdvance, maxSteps, splitCommands, stepKey, visibleChange, windowCommand } from "../core/routine"
+import { canAdvance, maxSteps, searchSteps, splitCommands, stepKey, visibleChange, windowCommand } from "../core/routine"
 import { icon } from "./icons"
 import { bind, button, dialog, el, input, q, select, text, value } from "./dom"
 import { setupTalk } from "./talk"
@@ -362,7 +362,8 @@ function present(next:Plan,request:string) {
   const label="label" in next ? labels().find(b=>b.id===next.label)?.text : ""
   const gap=settings.language==="zh" && label && /^[a-z0-9#]/iu.test(label)?" ":""
   const headline=next.kind==="answer"?"":next.kind==="type"?t("type")+"“"+next.text+"”":
-    next.kind==="press"?t("press")+t("key"+next.key):next.kind==="scroll"?t(next.direction):t(next.kind)+gap+(label||t("at"))
+    next.kind==="press"?t("press")+t("key"+next.key):next.kind==="scroll"?
+      t(next.direction)+(next.distance?t(next.distance==="small"?"smallStep":"pageStep"):""):t(next.kind)+gap+(label||t("at"))
   text("headline",headline)
   const details=next.kind==="answer"?next.message:
     [next.message,t(isDemo()?"readyDemo":next.kind==="type"?"sensitive":next.kind==="press"?"keyHint":"readyReal")].filter(Boolean).join("\n")
@@ -470,7 +471,7 @@ function submit() {
   if (!isDemo() && !frame) return
   try {
     const steps=mode()==="local"?splitCommands(instruction):[]
-    routine={goal:instruction,steps,index:0,done:[],auto:false}
+    routine={goal:instruction,steps:isDemo()?steps:searchSteps(steps),index:0,done:[],auto:false}
     propose()
   } catch(err) {
     help()
@@ -727,9 +728,31 @@ function timelineMode() {
   el("batch").hidden=floating || !routine || routine.steps.length<=routine.index+1 || isDemo() || !settings.interrupt
 }
 
+async function refreshWindows() {
+  const request=revision
+  const control=button("refreshWindows")
+  const currentPicker=()=>dialog("picker").open && request===revision
+  control.disabled=true
+  targets=[]
+  showTargets()
+  try {
+    const result=await api.targets()
+    if (!currentPicker()) return
+    const items=value(result)
+    targets=switching?items.filter(item=>item.id!==current):items
+    control.disabled=false
+    showTargets()
+  } catch (err) {
+    if (currentPicker()) text("windows",errorMessage(err))
+  } finally {
+    if (currentPicker()) control.disabled=false
+  }
+}
+
 function showTargets() {
   const root=el("windows")
   root.replaceChildren()
+  if (button("refreshWindows").disabled) { root.textContent=t("waiting");return }
   const term=input("filter").value.toLocaleLowerCase()
   const options=switching?targets:[...targets,{id:"new-site",name:t("website")},{id:demoId,name:t("board")+" · "+t("demo")}]
   for (const item of options) {
@@ -766,6 +789,7 @@ function pickWindow(task?:Routine,change?:ReturnType<typeof windowCommand>) {
     return api.targets()
   },items=>{
     switching=task
+    button("refreshWindows").disabled=false
     targets=task?items.filter(item=>item.id!==current):items
     const last=change?.previous && targets.find(item=>item.id===previous?.id && item.name===previous.name)
     input("filter").value=last?last.name:change?.query??""
@@ -1221,6 +1245,7 @@ async function start() {
   bind("mic",()=>{ if (listening) endVoice(); else beginVoice() })
   bind("endVoice",()=>talk.active?stop():endVoice())
 
+  bind("refreshWindows",refreshWindows)
   input("filter").oninput=showTargets
   input("filterTargets").oninput=()=>{
     const term=input("filterTargets").value.toLocaleLowerCase().trim()

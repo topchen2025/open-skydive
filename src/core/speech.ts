@@ -1,5 +1,5 @@
 import { Issue, validText } from "./intent"
-import { maxSteps, splitCommands } from "./routine"
+import { maxSteps, searchSteps, splitCommands } from "./routine"
 import type { Intent, Label } from "./types"
 
 const stopWords=/(?:^|[\s,.;!?，、。；！？])(?:please\s+)?(?:stop|cancel|pause|hold on|wait|never mind|no wait|don['’]?t|do not)\b|停(?:止|下|一下|一停|住|吧)|(?:^|请|先|[\s，,。])停(?=$|[\s，,。！？])|等一下|等一等|先别|别点|别输|不要点|打住|暂停|取消|算了|别动|住手/iu
@@ -16,6 +16,8 @@ function spokenSteps(text:string) {
     .replace(/^((?:please\s+)?(?:click|tap)\s+(?:on\s+)?(?:the\s+)?search\s+(?:box|field|bar))\s+(?=type\s)/iu,"$1 then ")
   const steps=splitCommands(normalized).flatMap(part=>{
     if (/["“”「」『』]/u.test(part)) return [part]
+    const enter=part.match(/^((?:输入|键入).+?)[，,、]\s*回车(?:键)?$/u)
+    if (enter) return [enter[1].trim(),"按回车"]
     const key=part.match(/^((?:输入|键入).+?)(按(?:一下|下)?\s*回车(?:键)?)$/u) ??
       part.match(/^(type\s+.+?)\s+(press\s+enter)$/iu)
     return key ? [key[1].trim(),key[2]]:[part]
@@ -57,7 +59,7 @@ export class SpokenTurns {
     if (final) this.committed=[]
     else if (count>this.committed.length) this.committed=parts.slice(0,count)
     if (added.length>maxSteps) throw new Issue("tooMany")
-    return added
+    return final && parts.length===1?searchSteps(added):added
   }
 }
 

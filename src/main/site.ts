@@ -28,6 +28,11 @@ function inspectPage() {
     return node.isContentEditable || node instanceof HTMLTextAreaElement ||
       node instanceof HTMLInputElement && ["text","search","email","url","tel"].includes(node.type)
   }
+  // Two fields may have no name or id and look identical. Give each DOM
+  // node a private identity in the isolated world. Never store its value.
+  const world=globalThis as typeof globalThis & {fieldIds?:WeakMap<Element,string>}
+  const ids=world.fieldIds??=new WeakMap<Element,string>()
+  if (active && editable(active) && !ids.has(active)) ids.set(active,crypto.randomUUID())
   // Use a visible <label for> or aria-labelledby without walking into
   // editable content, reading a field value or taking text from a hidden node.
   function fieldName(el:HTMLElement) {
@@ -74,7 +79,7 @@ function inspectPage() {
     labels,editable:editable(active),input:active instanceof HTMLInputElement && editable(active),
     stamp:JSON.stringify({
       page:JSON.stringify([location.href,performance.timeOrigin,scrollX,scrollY,width,height]),
-      active:[active?.tagName,active?.id,active?.getAttribute("name")],targets:signature
+      active:[active?.tagName,active?.id,active?.getAttribute("name"),active && ids.get(active)],targets:signature
     })
   }
 }
@@ -320,7 +325,8 @@ export class Site implements Driver {
       }
       case "scroll":
         await wc.sendInputEvent({type:"mouseWheel",x:Math.floor(width/2),y:Math.floor(height/2),
-          deltaX:0,deltaY:action.direction==="up"?450:-450,canScroll:true})
+          deltaX:0,deltaY:(action.direction==="up"?1:-1)*(action.distance==="small"?112:
+            action.distance==="page"?Math.round(height*.85):450),canScroll:true})
         break
       case "press":
         if (!state.input) throw new Issue("notEditable")

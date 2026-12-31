@@ -5,7 +5,7 @@ import type { Box, Intent, Language, Plan, Query, Snapshot } from "./types"
 import type { Prompt } from "./providers"
 
 type Model = (prompt:Prompt, signal:AbortSignal) => Promise<string>
-export type Frame = Snapshot & { stamp:string, foreground?:boolean }
+export type Frame = Snapshot & { stamp:string, foreground?:boolean, focused?:Box }
 export type Action = Exclude<Intent, { kind:"answer" }>
 type CheckControl=(id:string,signal:AbortSignal)=>Promise<boolean>
 export type Driver = {
@@ -14,7 +14,7 @@ export type Driver = {
 }
 
 // Native details used to validate an action stay in the main process.
-function preview({stamp,foreground,...snapshot}:Frame):Snapshot {
+function preview({stamp,foreground,focused,...snapshot}:Frame):Snapshot {
   return snapshot
 }
 
@@ -131,7 +131,8 @@ export class Session {
       }
       const raw = await model(prompt,signal)
       signal.throwIfAborted()
-      const question=report?"What is the visible result?":requiredAction?.kind==="press"?step:requiredAction?"":instruction
+      const verb=requiredAction?.kind
+      const question=report?"What is the visible result?":verb==="press" || verb==="scroll"?step:requiredAction?"":instruction
       action = parseIntent(raw,labels,sharing,question)
       if (report && action.kind!=="answer") throw new Issue("reportFailed")
       if (!direct && (readOnly(instruction) || asksLocation(instruction)) && action.kind!=="answer" && action.kind!=="point")
