@@ -11,13 +11,13 @@
 
 ## 下载
 
-| Open Skydive 0.2.0 | 安装方法 |
+| Open Skydive 0.2.1 | 安装方法 |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
-| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
+| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
 
-这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.0) 核对文件，也可以[从源码运行](#从源码运行)。
+这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.1) 核对文件，也可以[从源码运行](#从源码运行)。
 
 ## 第一次使用
 
@@ -54,10 +54,10 @@
 
 - **悬浮窗**　选好窗口后，用 Mac 的 **Shift + Command + 空格** 或 Windows 的 **Ctrl + Shift + 空格** 唤出指令条。在「设置 → 操作习惯」里可以更换快捷键、外观和连续操作间隔。
 - **跟随与标注**　开启「跟随」后，应用会在空闲时定期更新选中窗口的画面，预览操作时暂停。点画笔可以临时画箭头、方框、手写或加文字，按 `Esc` 退出。
-- **本机听写**　点麦克风说一条指令，核对文字后按回车。也可以选最长 90 秒的连续听写，依次预览离线指令。说「停止」可取消，点击确认会结束收音。需允许麦克风并安装系统支持的本地语音包。
+- **本机听写**　点麦克风说一条指令。听写离线指令时，虚线会提前标出可能的目标。核对文字后按回车。也可以选最长 90 秒的连续听写，依次预览离线指令。说「停止」可取消，点击确认会结束收音。需允许麦克风并安装系统支持的本地语音包。
 - **停止**　快捷键可用时，Mac 按 **Shift + Command + .**，Windows 按 **Ctrl + Shift + .**。在助手内也可按 `Esc` 取消待执行操作。已经发出的点击或输入无法靠停止撤回。
 
-一条离线指令最多八步，每一步都重新获取画面。只有全局停止快捷键可用时，主窗口才提供连续执行。可连续执行的范围包括指向、滚动、点击后的短文本输入，以及名称完全匹配的搜索、下一页等少数控件。移动鼠标可在下一个自动步骤前暂停。请先核对操作环境，按钮的名称无法保证点击结果。
+一条离线指令最多八步，每一步都重新获取画面。只有全局停止快捷键可用时，主窗口才提供连续执行。可连续执行的范围包括指向、滚动、点击后的短文本输入，以及名称完全匹配的搜索、下一页等少数控件。移动鼠标或打字可在下一个自动步骤前暂停。需要确认下一步时，如果你没有接管，助手会回到前台。请先核对操作环境，按钮的名称无法保证点击结果。
 
 ## 接入模型
 
@@ -101,7 +101,7 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` 启动桌面界面和本机测试网站。`npm run package` 在 `artifacts/` 中生成安装包。构建原生组件后，Windows 可运行 `node tests/windows.cjs` 验证独立桌面表单和 Chrome。Mac 可运行 `node tests/mac-browser.cjs`，使用临时 Chrome 窗口测试，需要自动化、录屏和辅助功能权限。[手动构建工作流](.github/workflows/build.yml) 在发布前验证两个系统。
+`npm run test:desktop` 启动桌面界面和本机测试网站。`npm run package` 在 `artifacts/` 中生成安装包。构建原生组件后，Windows 可运行 `node tests/windows.cjs` 验证独立桌面表单和 Chrome。Mac 可运行 `node tests/mac-browser.cjs`，使用临时 Chrome 窗口测试，需要自动化、录屏和辅助功能权限。[手动构建工作流](.github/workflows/build.yml) 在发布前验证两个系统，在全新的 Windows 构建机上安装生成的 EXE，再通过 `tests/installed.cjs` 实测 Chrome 表单。
 
 欢迎通过 [Issues](https://github.com/topchen2025/open-skydive/issues/new) 反馈，写明应用版本、系统版本、最短复现步骤和预期结果。涉及模型时请附上服务商及模型名称，隐去密钥、私人内容和身份信息。
 

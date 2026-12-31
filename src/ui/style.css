@@ -285,6 +285,9 @@ body.floating { display:grid; grid-template:59px 43px auto minmax(0,1fr) / 56px 
 @media(prefers-reduced-motion:reduce) { #live[aria-pressed=true] i { animation:none } }
 #voiceBar { display:flex; align-items:center; gap:7px; color:var(--accent); font-size:13px; padding:0 3px 7px }
 #voiceBar i { animation:blink 1s ease-in-out infinite }
+#voiceStatus { color:var(--ring); flex-shrink:0 }
+#spokenTarget { color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px }
+.box.tentative { outline:2px dashed var(--signal); outline-offset:3px; border:0; background:transparent; box-shadow:0 0 0 4px #fff9; pointer-events:none }
 #endVoice { color:var(--ink); background:var(--warm); min-height:31px; font-size:13px }
 #mic[aria-pressed=true] { color:var(--accent) }
 .tabs { margin:12px 0 16px; padding:3px; border-radius:9px; display:flex; gap:4px; background:var(--soft) }

@@ -86,6 +86,11 @@ export class Desktop implements Driver {
     return this.available
   }
 
+  async quiet(id:string,elapsed:number,signal:AbortSignal) {
+    const result=await call("attention",{id},signal)
+    return result.selected===true && Number.isFinite(result.idle) && result.idle>=elapsed
+  }
+
   async listen(language:Language,signal:AbortSignal,partial:(text:string)=>void):Promise<string> {
     const result = await call("voice",{language},signal,partial)
     return result.text

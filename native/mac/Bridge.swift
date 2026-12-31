@@ -136,6 +136,8 @@ func controls(_ win:Window) -> [Object] {
     guard AXIsProcessTrusted() else { return [] }
     let ax=AXUIElementCreateApplication(win.pid)
     AXUIElementSetMessagingTimeout(ax,0.15)
+    // Chromium initializes its web accessibility tree on demand.
+    _ = attribute(ax,kAXRoleAttribute)
     guard let root=targetWindow(ax,win) else { return [] }
     let roles=["AXButton":"button","AXMenuButton":"button","AXLink":"link","AXCheckBox":"checkbox",
                "AXRadioButton":"option","AXTextField":"input","AXTextArea":"input","AXComboBox":"input",
@@ -178,6 +180,32 @@ func controls(_ win:Window) -> [Object] {
         }
     }
     return result
+}
+
+func idleTime() -> TimeInterval {
+    let events: [CGEventType] = [.keyDown,.leftMouseDown,.rightMouseDown,.otherMouseDown,.scrollWheel]
+    return events.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:$0) }.min() ?? 0
+}
+
+// A newly opened browser can have a focused DOM field before macOS reports
+// an AX focus. Wait for that information only. Never retry an insertion.
+@MainActor
+func focusedField(_ ax: AXUIElement, _ win: Window) async throws -> AXUIElement {
+    let start=ProcessInfo.processInfo.systemUptime
+    _ = attribute(ax,kAXRoleAttribute)
+    while true {
+        let field=attribute(ax,kAXFocusedUIElementAttribute)
+        let elapsed=ProcessInfo.processInfo.systemUptime-start
+        guard elapsed<3.5, idleTime()>=elapsed,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier==win.pid else { throw fail("refresh") }
+        if let field, CFGetTypeID(field)==AXUIElementGetTypeID() {
+            guard let top=windows().first(where: { $0.pid==win.pid }),
+                  top.stamp==win.stamp, top.bounds==win.bounds else { throw fail("refresh") }
+            return field as! AXUIElement
+        }
+        guard elapsed<3 else { throw fail("notEditable") }
+        try await Task.sleep(nanoseconds:120_000_000)
+    }
 }
 
 @MainActor
@@ -233,9 +261,8 @@ func act(_ win: Window, _ req: Request) async throws {
     guard CGEventSource.flagsState(.combinedSessionState).intersection([.maskShift,.maskControl,.maskAlternate,.maskCommand]).isEmpty
     else { throw fail("modifiers") }
     if req.op == "type" {
-        guard let field = attribute(ax,kAXFocusedUIElementAttribute), CFGetTypeID(field)==AXUIElementGetTypeID(),
-              let text = req.text, !text.isEmpty, text.utf16.count <= 500 else { throw fail("notEditable") }
-        let el = field as! AXUIElement
+        guard let text = req.text, !text.isEmpty, text.utf16.count <= 500 else { throw fail("notEditable") }
+        let el = try await focusedField(ax,win)
         guard let role = attribute(el,kAXRoleAttribute) as? String,
               [kAXTextFieldRole,kAXTextAreaRole,kAXComboBoxRole].contains(role),
               (attribute(el,kAXSubroleAttribute) as? String) != kAXSecureTextFieldSubrole,
@@ -358,6 +385,14 @@ struct Bridge {
             let request = try JSONDecoder().decode(Request.self,from:FileHandle.standardInput.readDataToEndOfFile())
             _ = NSApplication.shared
             NSApp.setActivationPolicy(.accessory)
+            // Only aggregate inactivity and the foreground window are needed
+            // to yield to the user. No key listeners or input contents.
+            if request.op == "attention" {
+                let idle = idleTime()
+                let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                let selected = front == request.host || windows().first(where: { $0.pid == front })?.key == request.id
+                reply(["idle":min(max(idle*1000,0),3_600_000),"selected":selected])
+            }
             if request.op == "voice" { reply(["text":try await Voice().listen(request.language ?? "en")]) }
             let targets = windows().filter { $0.pid != request.host && $0.pid != getpid() }
             if request.op == "list" { reply(["targets":targets.map { ["id":$0.key,"name":$0.name] }]) }

@@ -19,7 +19,7 @@ export const copy:Record<string,[string,string]> = {
   following:["Following locally · pauses for review","本机跟随中，预览操作时暂停"],
   fullScreen:["Leave full screen before switching to Float.","请先退出全屏，再切换到悬浮窗。"],
   stopNow:["Stopped","已停止"],stopHint:["No further steps will be sent.","后续步骤已取消。"],
-  autoCheck:["Next step soon. Move the mouse to pause.","即将执行下一步。移动鼠标即可暂停。"],
+  autoCheck:["Next step soon. Move the mouse or type to pause.","即将执行下一步。移动鼠标或打字即可暂停。"],
   forReview:["Check the current window and confirm this step.","请检查当前画面，确认后继续。"],
   continueTask:["Continue the same task","继续刚才的任务"],previousActions:["Previous actions","此前操作"],
   prefs:["Your instructions","个人偏好"],doneCount:["Steps sent","已执行步骤"],

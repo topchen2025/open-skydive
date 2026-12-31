@@ -91,7 +91,19 @@ function handlers() {
       else win.maximize()
     } else if (action==="close") win.close()
   })
-  register("countdown",ms=>layout.countdown(ms,workspace.signal))
+  register("nextStep",async(token,ms)=>{
+    const target=workspace.current(token).target.id
+    const signal=workspace.signal
+    if (ms!==0 && !await layout.countdown(ms,signal)) return false
+    const elapsed=layout.timeSinceAction
+    if (elapsed===undefined || win.isMinimized() || !await driver.quiet(target,elapsed,signal)) return false
+    signal.throwIfAborted()
+    if (layout.timeSinceAction===undefined || win.isMinimized()) return false
+    // A fresh step that requires the user should not hide behind the target.
+    // Keep the target in front while an explicitly approved sequence runs.
+    if (ms===0) show()
+    return true
+  })
   register("annotate",(token,ticket)=>{
     if (token==="demo" && !ticket) return layout.annotate(async()=>win.getContentBounds(),config.language)
     const frame=workspace.current(token)

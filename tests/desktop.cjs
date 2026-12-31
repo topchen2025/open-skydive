@@ -13,9 +13,14 @@ const site = http.createServer((req,res)=>{
     let body=""
     req.on("data",d=>body+=d)
     req.on("end",()=>{
-      received.push(JSON.parse(body))
+      const request=JSON.parse(body)
+      received.push(request)
+      const text=request.messages[1].content
+      const prompt=text==="OK"?{}:JSON.parse(text)
+      const action=prompt.instruction==="Mark the heading and explain" && !prompt.completed?
+        {kind:"point",label:prompt.labels[0].id}:{kind:"answer",message:"Test reply"}
       res.writeHead(200,{"Content-Type":"application/json"})
-      res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({kind:"answer",message:"Test reply"})}}]}))
+      res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(action)}}]}))
     })
     return
   }
@@ -237,6 +242,24 @@ async function test() {
     assert.equal(pageLoads,1,"A slow navigation never sends a duplicate click")
     assert.deepEqual(errors,[])
     console.log("✓ Website control: focus, Unicode typing, button, scrolling and navigation")
+    await main.selectOption("#mode","text")
+    await main.fill("#input","Mark the heading and explain")
+    await main.press("#input","Enter")
+    await main.click("#approve")
+    await main.locator("#confirm:visible").waitFor()
+    assert.equal(received.length,3)
+    await main.click("#confirm")
+    await wait()
+    await main.bringToFront()
+    await main.locator("#examples button").filter({hasText:"Continue the same task"}).click()
+    assert.match(await main.innerText("#summary"),/Previous actions · point/)
+    assert.equal(received.length,3,"Continuation always requires a new review")
+    await main.click("#approve")
+    await wait()
+    assert.equal(await main.innerText("#detail"),"Test reply")
+    assert.deepEqual(JSON.parse(received[3].messages[1].content).completed,["point"])
+    await main.selectOption("#mode","local")
+    console.log("✓ The next model step only receives reviewed context after an explicit send")
     await main.click("#settings")
     await main.click("#controlsTab")
     await main.selectOption("#theme","dark")
@@ -262,9 +285,13 @@ async function test() {
     })
     await main.click("#mic")
     await main.waitForFunction(()=>document.querySelector("#input").value==="Find Trip")
+    assert.equal(await main.locator(".box.tentative").count(),1)
+    assert.equal(await main.isVisible("#confirm"),false)
+    assert.match(await main.innerText("#spokenTarget"),/Trip confirmed/)
     await app.evaluate(()=>globalThis.finishDictation())
     await main.locator("#headline").filter({hasText:"Trip confirmed"}).waitFor()
     assert.equal(await main.isVisible("#confirm"),true)
+    assert.equal(await main.locator(".box.tentative").count(),0)
     await app.evaluate(async()=>{
       const until=Date.now()+5000
       while(!globalThis.cancelDictation && Date.now()<until) await new Promise(resolve=>setTimeout(resolve,50))
@@ -272,7 +299,7 @@ async function test() {
     })
     await main.locator("#voiceBar").waitFor({state:"hidden"})
     assert.equal(await main.isVisible("#confirm"),false)
-    assert.equal(received.length,2)
+    assert.equal(received.length,4)
     assert.equal(pageLoads,1)
     console.log("✓ Control preferences, simulated dictation preview and spoken stop")
     if(process.platform==="darwin"){

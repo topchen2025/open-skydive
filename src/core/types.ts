@@ -66,7 +66,7 @@ export type API = {
   compact(on:boolean):Promise<Reply<boolean>>
   compactSize(height:number):Promise<Reply<void>>
   windowAction(action:"minimize"|"maximize"|"close"):Promise<Reply<void>>
-  countdown(milliseconds:number):Promise<Reply<boolean>>
+  nextStep(token:string,delay:number):Promise<Reply<boolean>>
   annotate(token:string,ticket?:string):Promise<Reply<void>>
   selectPoint(token:string,x:number,y:number):Promise<Reply<Plan>>
   plan(request: Query): Promise<Reply<Plan>>

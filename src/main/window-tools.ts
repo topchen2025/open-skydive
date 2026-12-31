@@ -6,6 +6,7 @@ import { Issue } from "../core/intent"
 
 export class WindowTools {
   private anchor?:Electron.Point
+  private actionEnded=0
   private full?:Electron.Rectangle
   private pinned=false
   private maximized=false
@@ -53,18 +54,26 @@ export class WindowTools {
 
   // Capture the baseline before OCR begins. A user can take over while a
   // page loads, before the renderer gets a chance to begin the countdown.
-  afterAction() { this.anchor=screen.getCursorScreenPoint() }
+  afterAction() {
+    this.anchor=screen.getCursorScreenPoint()
+    this.actionEnded=performance.now()
+  }
+
+  get timeSinceAction() {
+    if (!this.anchor) return
+    const current=screen.getCursorScreenPoint()
+    if (Math.hypot(current.x-this.anchor.x,current.y-this.anchor.y)>9) return
+    return performance.now()-this.actionEnded
+  }
 
   // Hands on the mouse take precedence over a running sequence.
   async countdown(milliseconds:number,signal:AbortSignal) {
     if (!Number.isFinite(milliseconds) || milliseconds<650 || milliseconds>6000) throw new Issue("badProfile")
-    const start=this.anchor
-    if (!start) return false
+    if (!this.anchor) return false
     const until=Date.now()+milliseconds
     while (Date.now()<until) {
       await delay(55,undefined,{signal})
-      const current=screen.getCursorScreenPoint()
-      if (Math.hypot(current.x-start.x,current.y-start.y)>9) return false
+      if (this.timeSinceAction===undefined) return false
     }
     return true
   }

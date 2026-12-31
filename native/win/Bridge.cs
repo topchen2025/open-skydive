@@ -36,6 +36,8 @@ static class Bridge
     [StructLayout(LayoutKind.Sequential)] struct Input { public uint kind; public Payload payload; }
     delegate bool Visitor(IntPtr h, IntPtr data);
     [DllImport("user32.dll")] static extern bool EnumWindows(Visitor f, IntPtr data);
+    [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint size, time; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput input);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
@@ -133,6 +135,16 @@ static class Bridge
         return new {win.stamp,win.name,controls=check?null:Controls(win),width=bitmap.Width,height=bitmap.Height,image=Convert.ToBase64String(stream.ToArray())};
     }
 
+    // Check inactivity without a keyboard hook or any access to typed data.
+    static object Attention(Request req) {
+        var state=new LastInput {size=(uint)Marshal.SizeOf<LastInput>()};
+        var handle=GetForegroundWindow();
+        GetWindowThreadProcessId(handle,out int pid);
+        bool selected=pid==req.host || $"{pid}:{handle.ToInt64()}"==req.id;
+        uint idle=GetLastInputInfo(ref state)?unchecked((uint)Environment.TickCount-state.time):0;
+        return new {idle,selected};
+    }
+
     static object Voice(string? language) {
         try {
             var culture = new CultureInfo(language=="zh" ? "zh-CN" : "en-US");
@@ -221,6 +233,7 @@ static class Bridge
         try {
             var req = JsonSerializer.Deserialize<Request>(Console.In.ReadToEnd()) ?? throw new Reject("invalidPlan");
             if (req.op=="voice") result=Voice(req.language);
+            else if (req.op=="attention") result=Attention(req);
             else {
                 var windows=Windows(req.host);
                 if (req.op=="list") result=new {targets=windows.Select(w=>new {w.id,w.name})};

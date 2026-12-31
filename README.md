@@ -11,13 +11,13 @@
 
 ## Download
 
-| Open Skydive 0.2.0 | Install |
+| Open Skydive 0.2.1 | Install |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
-| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
+| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.1/Open-Skydive-0.2.1-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
 
-These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.0) or [build from source](#build-from-source).
+These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.1) or [build from source](#build-from-source).
 
 ## Try it
 
@@ -54,10 +54,10 @@ Click an unlabeled icon directly in the preview to mark it. Open **Text and cont
 
 - **Float** turns the app into a compact command bar. With a window selected, use **Shift + Command + Space** on Mac or **Ctrl + Shift + Space** on Windows to bring it up. Change the shortcut, appearance and pace in **Settings → Controls**.
 - **Live** refreshes the selected view locally while the assistant is idle. It pauses during review. The pen opens a temporary overlay for drawing arrows, boxes or notes. Press `Esc` to close it.
-- **Voice** uses an installed system recognizer. Press the mic, dictate an instruction, then check the transcript. An optional session of up to 90 seconds can preview successive local commands. Say “stop” to cancel. Confirmation ends the session. Speech availability depends on the system language pack, local recognition support and microphone permission.
+- **Voice** uses an installed system recognizer. Press the mic and start speaking. A dashed outline previews a matching target while you dictate a local command. Check the transcript before you continue. An optional session of up to 90 seconds can preview successive local commands. Say “stop” to cancel. Confirmation ends the session. Speech availability depends on the system language pack, local recognition support and microphone permission.
 - **Stop** with **Shift + Command + .** on Mac or **Ctrl + Shift + .** on Windows when shown. In the assistant, `Esc` cancels a pending step. Stopping cannot undo input already sent.
 
-A local task can have up to eight steps. Each step starts from a fresh view. Running steps together is optional and requires the global stop shortcut. It is limited to pointing, scrolling, short text after a click and exact matches for a small set of controls such as Search or Next page. Moving the mouse pauses the sequence before the next automatic step. Check the context first. A click can submit a form, and a button name alone cannot guarantee the outcome.
+A local task can have up to eight steps. Each step starts from a fresh view. Running steps together is optional and requires the global stop shortcut. It is limited to pointing, scrolling, short text after a click and exact matches for a small set of controls such as Search or Next page. Move the mouse or type to pause before the next automatic step. When a step needs review, the assistant comes forward if you have left the keyboard and mouse alone. Check the context first. A click can submit a form, and a button name alone cannot guarantee the outcome.
 
 ## Choose a model
 
@@ -101,7 +101,7 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. The [manual build workflow](.github/workflows/build.yml) tests both systems before publishing.
+`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. The [manual build workflow](.github/workflows/build.yml) tests both systems, installs the built EXE on a fresh Windows runner and runs `tests/installed.cjs` against Chrome before publishing.
 
 To [report a problem](https://github.com/topchen2025/open-skydive/issues/new), include the app version, OS, steps and expected result. For a model issue, include the provider and model ID. Remove keys, private text and identifying screenshots.
 

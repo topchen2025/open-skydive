@@ -29,6 +29,7 @@ let autoTimer=0
 let preferences=""
 let pace=1350
 let voiceId=0, listening=false, voiceDeadline=0, voiceTimer=0
+let spokenTarget:Label|undefined
 const idle=()=>!document.querySelector("dialog[open]") && !running && !plan
 const isDemo = () => current===demoId
 const labels = () => isDemo()?demoLabels:frame?.labels??[]
@@ -233,16 +234,17 @@ function draw() {
   for (const b of labels()) {
     const marked=active?.label===b.id
     const choice=plan?.kind==="answer" && plan.options?.labels.includes(b.id)
-    if (!showBoxes && !marked && !choice) continue
+    const tentative=spokenTarget===b && !plan
+    if (!showBoxes && !marked && !choice && !tentative) continue
     const box=document.createElement("button")
-    box.className="box"+(marked?" active":"")
-    box.tabIndex=marked || isDemo()?-1:0
-    box.inert=marked || isDemo()
+    box.className="box"+(marked?" active":tentative?" tentative":"")
+    box.tabIndex=marked || tentative || isDemo()?-1:0
+    box.inert=marked || tentative || isDemo()
     box.id="box-"+b.id
     box.title=b.text
     box.setAttribute("aria-label","#"+b.id+" "+b.text)
     Object.assign(box.style,{left:b.x*100+"%",top:b.y*100+"%",width:b.w*100+"%",height:b.h*100+"%"})
-    if (!marked) {
+    if (!marked && !tentative) {
       const id=document.createElement("b")
       id.textContent=String(b.id)
       box.append(id)
@@ -336,6 +338,7 @@ function present(next:Plan,request:string) {
 }
 
 function local(instruction:string) {
+  endVoice()
   select("mode").value="local"
   command.value=instruction
   submit()
@@ -443,12 +446,15 @@ function requestPlan(instruction:string) {
     if (task?.auto && task.index && result.kind!=="answer") {
       text("detail",t("autoCheck"))
       queueMicrotask(()=>void countdown(result.ticket))
+    } else if (task?.index && frame && !floating) {
+      void api.nextStep(frame.token,0)
     }
   })
 }
 async function countdown(ticket:string) {
   if (ticket!==plan?.ticket || !routine?.auto || running) return
-  const result=await api.countdown(pace)
+  if (!frame) return
+  const result=await api.nextStep(frame.token,pace)
   if (ticket!==plan?.ticket || !routine?.auto || running) return
   if (!result.ok || !result.value || document.querySelector("dialog[open]")) {
     pauseSequence()
@@ -531,6 +537,7 @@ function execute() {
       const many=task && task.steps.length>1
       notice(t(many?"finished":"done"),many?t("doneCount")+" · "+task.done.length:t("updated"))
       if (task && previousMode!=="local" && task.index<maxSteps) {
+        if (!floating) void api.nextStep(frame.token,0)
         el("examples").replaceChildren()
         example("steps",t("continueTask"),()=>{clearPlan(true);propose()})
         example("refresh",t("refresh"),()=>choose(current))
@@ -554,7 +561,7 @@ function follow(on:boolean) {
   text("privacy",t(live?"following":mode()==="local"?"private":"review"))
 }
 async function pollWindow() {
-  if (!live || !frame || !idle() || observing || document.hidden || command.value || excluded.size || routine) return
+  if (!live || !frame || !idle() || observing || document.hidden || command.value || excluded.size || routine || listening) return
   const before=frame
   observing=true
   try {
@@ -724,9 +731,28 @@ function setChecked(checked:boolean) {
     if(child.checked!==checked) child.click()
   }
 }
+// A partial utterance can change. Draw only a local, tentative outline.
+// This path does not create a ticket, call a model or actuate the target.
+function markSpeech(phrase="") {
+  let candidate:Label|undefined
+  if (phrase && !running && mode()==="local") {
+    if (plan) { clearPlan();help();void api.cancel(false) }
+    try {
+      const [first]=splitCommands(phrase)
+      const intent=localIntent(first,labels(),settings.language)
+      if ("label" in intent) candidate=labels().find(b=>b.id===intent.label)
+    } catch { /* A partial transcript may not be a command yet. */ }
+  }
+  if (candidate===spokenTarget) return
+  spokenTarget=candidate
+  text("spokenTarget",candidate?"#"+candidate.id+" "+candidate.text:"")
+  draw()
+}
+
 function endVoice() {
   if (!listening) return
   listening=false
+  markSpeech()
   voiceId++
   clearInterval(voiceTimer)
   el("voiceBar").hidden=true
@@ -767,6 +793,7 @@ async function hear(id:number,session:boolean) {
     notice(t("problem"),errorMessage(new Issue(result.error)),true)
     return
   }
+  markSpeech()
   const transcript=result.value.slice(0,500)
   if (session && /^(?:stop|cancel|停止|取消|停下|别听了)[。.!！]?$/iu.test(transcript.trim())) {
     stop()
@@ -793,6 +820,7 @@ async function start() {
     if (event==="transcript" && listening && detail) {
       command.value=detail
       command.scrollTop=command.scrollHeight
+      markSpeech(detail)
     }
     if (event==="stop") {
       for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) d.close()
@@ -815,6 +843,7 @@ async function start() {
     sizing.observe(host,{attributes:true,attributeFilter:["open","hidden"]})
   bind("compact",()=>void setCompact(!floating))
   bind("live",()=>{
+    endVoice()
     if (!live && excluded.size) { notice(t("problem"),t("liveProtected"),true); return }
     if (plan) { clearPlan(); help(); void api.cancel(false) }
     if (!live) { routine=undefined;notice() }
@@ -829,7 +858,7 @@ async function start() {
     const result=await api.annotate(token)
     if (!result.ok) showError(new Issue(result.error))
   })
-  bind("history",()=>{pauseSequence();history()})
+  bind("history",()=>{endVoice();pauseSequence();history()})
   input("automatic").onchange=()=>{ if (!input("automatic").checked) pauseSequence() }
   bind("saveTrip",()=>showBoxes?local(t("click")+"#1"):demoPlan())
   q(".tripNote").onclick=()=>{
@@ -844,6 +873,7 @@ async function start() {
   bind("source",openPicker)
   el("shot").onclick=event=>{
     if (!frame || running) return
+    endVoice()
     const box=el("shot").getBoundingClientRect()
     const x=(event.clientX-box.left)/box.width,y=(event.clientY-box.top)/box.height
     const token=frame.token
