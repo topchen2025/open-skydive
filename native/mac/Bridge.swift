@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreImage
 import ScreenCaptureKit
 import Speech
 import Vision
@@ -381,6 +382,62 @@ final class Voice {
     }
 }
 
+// The live surface is display-only. Accessibility, recognition and click
+// validation always use a separate still captured when the user pauses.
+final class Preview: NSObject, SCStreamOutput, SCStreamDelegate {
+    private let context = CIContext(options:[.cacheIntermediates:false])
+    private let space = CGColorSpaceCreateDeviceRGB()
+    func stream(_ stream: SCStream, didStopWithError error: Error) { exit(1) }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, sample.isValid, let pixels=sample.imageBuffer,
+              let list=CMSampleBufferGetSampleAttachmentsArray(sample,createIfNecessary:false) as? [[SCStreamFrameInfo:Any]],
+              let code=list.first?[.status] as? Int, SCFrameStatus(rawValue:code) == .complete else { return }
+        autoreleasepool {
+            let image = CIImage(cvPixelBuffer:pixels)
+            guard let jpeg = context.jpegRepresentation(of:image,colorSpace:space,
+                options:[CIImageRepresentationOption(rawValue:kCGImageDestinationLossyCompressionQuality as String):0.74]) else { return }
+            var line=jpeg.base64EncodedData()
+            line.append(10)
+            do { try FileHandle.standardOutput.write(contentsOf:line) } catch { exit(0) }
+        }
+    }
+
+    @MainActor func start(_ win: Window, host: pid_t?) async throws {
+        guard CGPreflightScreenCaptureAccess() else { throw fail("screenPermission") }
+        let content=try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true)
+        guard let item=content.windows.first(where:{ $0.windowID==win.id && $0.owningApplication?.processID==win.pid })
+        else { throw fail("refresh") }
+        let filter=SCContentFilter(desktopIndependentWindow:item)
+        let config=SCStreamConfiguration()
+        config.showsCursor=false
+        config.capturesAudio=false
+        config.queueDepth=3
+        config.minimumFrameInterval=CMTime(value:1,timescale:8)
+        config.ignoreShadowsSingleWindow=true
+        func fit(_ size: CGSize) {
+            let ratio=min(CGFloat(filter.pointPixelScale),1280/max(size.width,size.height))
+            config.width=max(1,Int(size.width*ratio))
+            config.height=max(1,Int(size.height*ratio))
+        }
+        var size=win.bounds.size
+        fit(size)
+        let feed=SCStream(filter:filter,configuration:config,delegate:self)
+        try feed.addStreamOutput(self,type:.screen,sampleHandlerQueue:DispatchQueue(label:"preview"))
+        try await feed.startCapture()
+        while getppid()==host, let current=windows().first(where:{ $0.key==win.key }) {
+            if current.bounds.size != size {
+                size=current.bounds.size
+                fit(size)
+                try await feed.updateConfiguration(config)
+            }
+            try await Task.sleep(nanoseconds:400_000_000)
+        }
+        try? await feed.stopCapture()
+        throw fail("refresh")
+    }
+}
+
 @main
 struct Bridge {
     @MainActor static func main() async {
@@ -400,6 +457,7 @@ struct Bridge {
             let targets = windows().filter { $0.pid != request.host && $0.pid != getpid() }
             if request.op == "list" { reply(["targets":targets.map { ["id":$0.key,"name":$0.name] }]) }
             guard let win = targets.first(where:{$0.key==request.id}) else { throw fail("refresh") }
+            if request.op == "watch" { try await Preview().start(win,host:request.host) }
             if request.op == "check", request.foreground == true {
                 // AppKit hides the first responder's focus ring while the
                 // assistant has focus. Match the reviewed activation state

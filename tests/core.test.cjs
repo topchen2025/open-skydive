@@ -317,3 +317,55 @@ test("A spoken field description prefers an input and keeps ambiguous choices lo
   assert.equal(localIntent("Find Text field",controls,"en").options.kind,"point")
   assert.equal(parseIntent(JSON.stringify(choice),controls,"text").options,undefined)
 })
+
+test("Live viewing is bound to the selected window, yields to review and cannot replay a ticket",async()=>{
+  const {worker,calls}=session()
+  assert.throws(()=>worker.startWatch("missing"),/refresh/)
+  await worker.capture(frame.target.id)
+  assert.throws(()=>worker.startWatch("not the selected view"),/refresh/)
+  const preview=worker.startWatch(frame.token)
+  assert.equal(preview.id,frame.target.id)
+  assert.equal(preview.signal.aborted,false)
+  const still=await worker.observe(frame.token)
+  assert.equal(preview.signal.aborted,true)
+  const plan=await worker.plan({...query,token:still.token,sharing:"local"},"en",click)
+  assert.throws(()=>worker.startWatch(still.token),/refresh/)
+  assert.equal(calls.length,0)
+  await worker.execute(plan.ticket)
+  assert.throws(()=>worker.startWatch(still.token),/refresh/)
+  assert.equal(calls.length,1)
+})
+
+test("Cancelling, changing windows and replacing a viewer each stop the last feed",async()=>{
+  const {worker}=session()
+  await worker.capture(frame.target.id)
+  const first=worker.startWatch(frame.token)
+  const second=worker.startWatch(frame.token)
+  assert.equal(first.signal.aborted,true)
+  assert.equal(second.signal.aborted,false)
+  await worker.capture(frame.target.id)
+  assert.equal(second.signal.aborted,true)
+  const last=worker.startWatch(frame.token)
+  worker.cancel(true)
+  assert.equal(last.signal.aborted,true)
+  assert.throws(()=>worker.startWatch(frame.token),/refresh/)
+})
+
+test("Search box prefers an in-page field over browser navigation in either language",()=>{
+  const site={...labels[0],role:"input",text:"Search Wikipedia"}
+  const second={...labels[2],role:"input",text:"站内搜索"}
+  for (const name of ["在 Google 中搜索，或输入网址","搜索或输入网站名称","Search Google or type a URL",
+                       "Address and search bar","Search or enter website name","Search with Google or enter address"]) {
+    const bar={...labels[1],role:"input",text:name}
+    for (const phrase of ["点击搜索框","Click the search box","Find the search field"]) {
+      assert.equal(localIntent(phrase,[bar,site],"en").label,site.id)
+      assert.deepEqual(localIntent(phrase,[bar,site,second],"zh").options.labels,[site.id,second.id])
+    }
+    for (const phrase of ["点击地址栏","Click the address bar","Find URL bar"])
+      assert.equal(localIntent(phrase,[site,bar],"zh").label,bar.id)
+    assert.equal(localIntent("Click #2",[site,bar],"en").label,bar.id)
+    assert.equal(localIntent("Click the input field",[site,bar],"en").kind,"answer")
+  }
+  const address={...labels[3],text:"Search by delivery address",role:"input"}
+  assert.deepEqual(localIntent("点击搜索框",[site,address],"zh").options.labels,[site.id,address.id])
+})

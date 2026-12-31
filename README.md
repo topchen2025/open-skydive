@@ -11,13 +11,13 @@
 
 ## Download
 
-| Open Skydive 0.2.3 | Install |
+| Open Skydive 0.3.0 | Install |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
-| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
+| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
 
-These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.3) or [build from source](#build-from-source).
+These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.3.0) or [build from source](#build-from-source).
 
 ## Try it
 
@@ -52,9 +52,12 @@ Click an unlabeled icon directly in the preview to mark it. Open **Text and cont
 
 ### While you work
 
+![The floating command bar showing a live preview of Wikipedia in a separate Chrome window](assets/float.png)
+
 - **Float** turns the app into a compact command bar. With a window selected, use **Shift + Command + Space** on Mac or **Ctrl + Shift + Space** on Windows to bring it up. Change the shortcut, appearance and pace in **Settings → Controls**.
-- **Live** refreshes the selected view locally while the assistant is idle. It pauses during review. The pen opens a temporary overlay for drawing arrows, boxes or notes. Press `Esc` to close it.
-- **Voice** uses an installed system recognizer. Press the mic and start speaking. A dashed outline previews a matching target while you dictate a local command. Check the transcript before you continue. An optional session of up to 90 seconds can preview successive local commands. Say “stop” to cancel. Confirmation ends the session. Speech availability depends on the system language pack, local recognition support and microphone permission.
+- **Live** shows your selected window in the main view or the floating bar, even while you type or dictate. Choose **Pause** or submit a command to capture a fresh still for review. Live video stays on your device.
+- **Annotate** opens a temporary overlay for drawing arrows, boxes or notes. Press `Esc` to close it.
+- **Voice** uses an installed system recognizer. Press the mic and start speaking. On a still image, a dashed outline previews a matching target as you dictate a local command. Check the transcript before you continue. An optional session of up to 90 seconds can preview successive local commands. Say “stop” to cancel. Confirmation ends the session. Speech availability depends on the system language pack, local recognition support and microphone permission.
 - **Stop** with **Shift + Command + .** on Mac or **Ctrl + Shift + .** on Windows when shown. In the assistant, `Esc` cancels a pending step. Stopping cannot undo input already sent.
 
 A local task can have up to eight steps. Each step starts from a fresh view. Running steps together is optional and requires the global stop shortcut. It is limited to pointing, scrolling, short text after a click and exact matches for a small set of controls such as Search or Next page. Move the mouse or type to pause before the next automatic step. When a step needs review, the assistant comes forward if you have left the keyboard and mouse alone. Check the context first. A click can submit a form, and a button name alone cannot guarantee the outcome.
@@ -89,7 +92,7 @@ Screen recognition can include personal data. Inspect every request before sendi
 
 ### Current limits
 
-This is a foreground assistant for a selected window. Live view uses periodic snapshots. It has no continuous video call or unattended cross-app agent. OCR may miss protected windows, stylized text or icons. A preview expires after two minutes. The built-in browser supports HTTPS and loopback development addresses. For pop-ups, downloads, cross-origin frames, complex canvases or sign-in flows, try your usual browser.
+Open Skydive controls one selected window at a time. Live preview speed depends on the device and window contents. Models receive only what you approve for each request. Actions wait for review, and unattended work across apps is unsupported. OCR may miss protected windows, stylized text or icons. A preview expires after two minutes. The built-in browser supports HTTPS and loopback development addresses. For pop-ups, downloads, cross-origin frames, complex canvases or sign-in flows, try your usual browser.
 
 ## Build from source
 
@@ -103,7 +106,7 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. `node tests/mac-native.cjs` runs a six-step task in a temporary Mac app that combines native controls and a WebKit form. It also checks that a changed window stops a click. The [manual build workflow](.github/workflows/build.yml) tests both systems, installs the built EXE on a fresh Windows runner and runs `tests/installed.cjs` against Chrome before publishing.
+`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. `node tests/mac-native.cjs` runs a six-step task in a temporary Mac app that combines native controls and a WebKit form. It also checks that a changed window stops a click. The [manual build workflow](.github/workflows/build.yml) tests both systems, installs the built EXE on a fresh Windows runner and runs `tests/installed.cjs` to check Chrome's live preview and form entry before publishing.
 
 To [report a problem](https://github.com/topchen2025/open-skydive/issues/new), include the app version, OS, steps and expected result. For a model issue, include the provider and model ID. Remove keys, private text and identifying screenshots.
 
@@ -113,4 +116,4 @@ Independent [MIT](LICENSE) project inspired by [Skydive](https://learn.chatgpt.c
 
 The travel demo uses CC0 photos of [Varenna by DD991](https://commons.wikimedia.org/wiki/File:Varenna_20260811.jpg) and [boats](https://commons.wikimedia.org/wiki/File:Lake_Como_in_Varenna_2016_6.jpg) and [Lake Como](https://commons.wikimedia.org/wiki/File:Lake_Como_in_Varenna_2016_7.jpg) by Oursana.
 
-The search GIF includes [Varenna](https://en.wikipedia.org/wiki/Varenna) by [Wikipedia contributors](https://en.wikipedia.org/w/index.php?title=Varenna&action=history), [Piazza San Giorgio by AronMSzabo](https://commons.wikimedia.org/wiki/File:Piazza_San_Giorgio,_Varenna,_Italia.jpg) and the CC0 photo by DD991. The recording is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [Map by TUBS](https://commons.wikimedia.org/wiki/File:Italy_provincial_location_map_2016.svg), [CC BY-SA 3.0 DE](https://creativecommons.org/licenses/by-sa/3.0/de/). Wikimedia marks belong to their owners.
+The floating bar screenshot shows the [Wikipedia portal](https://www.wikipedia.org/). The search GIF includes [Varenna](https://en.wikipedia.org/wiki/Varenna) by [Wikipedia contributors](https://en.wikipedia.org/w/index.php?title=Varenna&action=history), [Piazza San Giorgio by AronMSzabo](https://commons.wikimedia.org/wiki/File:Piazza_San_Giorgio,_Varenna,_Italia.jpg) and the CC0 photo by DD991. The floating bar screenshot and recording are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [Map by TUBS](https://commons.wikimedia.org/wiki/File:Italy_provincial_location_map_2016.svg), [CC BY-SA 3.0 DE](https://creativecommons.org/licenses/by-sa/3.0/de/). Wikimedia marks belong to their owners.

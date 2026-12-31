@@ -11,13 +11,13 @@
 
 ## 下载
 
-| Open Skydive 0.2.3 | 安装方法 |
+| Open Skydive 0.3.0 | 安装方法 |
 | --- | --- |
-| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
-| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
-| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.3/Open-Skydive-0.2.3-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
+| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.3.0/Open-Skydive-0.3.0-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
 
-这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.3) 核对文件，也可以[从源码运行](#从源码运行)。
+这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.3.0) 核对文件，也可以[从源码运行](#从源码运行)。
 
 ## 第一次使用
 
@@ -52,9 +52,12 @@
 
 ### 在其他应用里使用
 
+![在悬浮窗里实时预览已打开的 Chrome 页面，准备输入瓦伦纳的地名](assets/float-zh.png)
+
 - **悬浮窗**　选好窗口后，用 Mac 的 **Shift + Command + 空格** 或 Windows 的 **Ctrl + Shift + 空格** 唤出指令条。在「设置 → 操作习惯」里可以更换快捷键、外观和连续操作间隔。
-- **跟随与标注**　开启「跟随」后，应用会在空闲时定期更新选中窗口的画面，预览操作时暂停。点画笔可以临时画箭头、方框、手写或加文字，按 `Esc` 退出。
-- **本机听写**　点麦克风说一条指令。听写离线指令时，虚线会提前标出可能的目标。核对文字后按回车。也可以选最长 90 秒的连续听写，依次预览离线指令。说「停止」可取消，点击确认会结束收音。需允许麦克风并安装系统支持的本地语音包。
+- **实时预览**　点「跟随」，在主界面或悬浮窗里就能看到所选窗口的变化。打字和听写时画面也会更新。点「暂停」或提交指令后，应用会重新识别当前画面，供你核对。实时画面只留在本机。
+- **屏幕标注**　点画笔可以临时画箭头、方框、手写或加文字，按 `Esc` 退出。
+- **本机听写**　点麦克风说一条指令。在静止的画面上听写离线指令时，虚线会提前标出可能的目标。核对文字后按回车。也可以选最长 90 秒的连续听写，依次预览离线指令。说「停止」可取消，点击确认会结束收音。需允许麦克风并安装系统支持的本地语音包。
 - **停止**　快捷键可用时，Mac 按 **Shift + Command + .**，Windows 按 **Ctrl + Shift + .**。在助手内也可按 `Esc` 取消待执行操作。已经发出的点击或输入无法靠停止撤回。
 
 一条离线指令最多八步，每一步都重新获取画面。只有全局停止快捷键可用时，主窗口才提供连续执行。可连续执行的范围包括指向、滚动、点击后的短文本输入，以及名称完全匹配的搜索、下一页等少数控件。移动鼠标或打字可在下一个自动步骤前暂停。需要确认下一步时，如果你没有接管，助手会回到前台。请先核对操作环境，按钮的名称无法保证点击结果。
@@ -89,7 +92,7 @@
 
 ### 当前限制
 
-应用按选定的前台窗口工作，跟随使用定时截图，暂不支持实时视频通话或跨应用无人值守操作。文字识别可能遗漏受保护窗口、特殊字体和图标。预览超过两分钟需要刷新。内置浏览器支持 HTTPS 和本机回环开发地址。遇到下载、弹窗、复杂画布、跨域内嵌页面或特殊登录流程，建议使用自己的浏览器。
+应用一次操作一个选定窗口。实时预览的流畅度取决于设备和窗口内容。模型只接收你逐次核对并同意发送的内容，暂不支持边说边自动执行或无人值守地跨应用操作。文字识别可能遗漏受保护窗口、特殊字体和图标。预览超过两分钟需要刷新。内置浏览器支持 HTTPS 和本机回环开发地址。遇到下载、弹窗、复杂画布、跨域内嵌页面或特殊登录流程，建议使用自己的浏览器。
 
 ## 从源码运行
 
@@ -103,7 +106,7 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` 启动桌面界面和本机测试网站。`npm run package` 在 `artifacts/` 中生成安装包。构建原生组件后，Windows 可运行 `node tests/windows.cjs` 验证独立桌面表单和 Chrome。Mac 可运行 `node tests/mac-browser.cjs`，使用临时 Chrome 窗口测试，需要自动化、录屏和辅助功能权限。`node tests/mac-native.cjs` 在临时 Mac 应用里用六步指令操作原生控件和内嵌网页，还会检查按钮被遮挡后能否中止点击。[手动构建工作流](.github/workflows/build.yml) 在发布前验证两个系统，在全新的 Windows 构建机上安装生成的 EXE，再通过 `tests/installed.cjs` 实测 Chrome 表单。
+`npm run test:desktop` 启动桌面界面和本机测试网站。`npm run package` 在 `artifacts/` 中生成安装包。构建原生组件后，Windows 可运行 `node tests/windows.cjs` 验证独立桌面表单和 Chrome。Mac 可运行 `node tests/mac-browser.cjs`，使用临时 Chrome 窗口测试，需要自动化、录屏和辅助功能权限。`node tests/mac-native.cjs` 在临时 Mac 应用里用六步指令操作原生控件和内嵌网页，还会检查按钮被遮挡后能否中止点击。[手动构建工作流](.github/workflows/build.yml) 在发布前验证两个系统，在全新的 Windows 构建机上安装生成的 EXE，再通过 `tests/installed.cjs` 实测 Chrome 实时预览和表单输入。
 
 欢迎通过 [Issues](https://github.com/topchen2025/open-skydive/issues/new) 反馈，写明应用版本、系统版本、最短复现步骤和预期结果。涉及模型时请附上服务商及模型名称，隐去密钥、私人内容和身份信息。
 
@@ -113,4 +116,4 @@ npm start
 
 旅行示例采用 CC0 照片，包括 [DD991 拍摄的瓦伦纳](https://commons.wikimedia.org/wiki/File:Varenna_20260811.jpg) 和 Oursana 拍摄的[小船](https://commons.wikimedia.org/wiki/File:Lake_Como_in_Varenna_2016_6.jpg)与[湖面](https://commons.wikimedia.org/wiki/File:Lake_Como_in_Varenna_2016_7.jpg)。
 
-搜索动图引用了[维基百科贡献者](https://en.wikipedia.org/w/index.php?title=Varenna&action=history)编写的 [Varenna](https://en.wikipedia.org/wiki/Varenna) 条目、[AronMSzabo 拍摄的圣乔治广场](https://commons.wikimedia.org/wiki/File:Piazza_San_Giorgio,_Varenna,_Italia.jpg)和 DD991 的照片。动图按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 分享。[地图由 TUBS 制作](https://commons.wikimedia.org/wiki/File:Italy_provincial_location_map_2016.svg)，采用 [CC BY-SA 3.0 DE](https://creativecommons.org/licenses/by-sa/3.0/de/)。维基媒体商标归相应权利人所有。
+悬浮窗截图展示了 [维基百科首页](https://www.wikipedia.org/)。搜索动图引用了[维基百科贡献者](https://en.wikipedia.org/w/index.php?title=Varenna&action=history)编写的 [Varenna](https://en.wikipedia.org/wiki/Varenna) 条目、[AronMSzabo 拍摄的圣乔治广场](https://commons.wikimedia.org/wiki/File:Piazza_San_Giorgio,_Varenna,_Italia.jpg)和 DD991 的照片。悬浮窗截图和动图按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 分享。[地图由 TUBS 制作](https://commons.wikimedia.org/wiki/File:Italy_provincial_location_map_2016.svg)，采用 [CC BY-SA 3.0 DE](https://creativecommons.org/licenses/by-sa/3.0/de/)。维基媒体商标归相应权利人所有。

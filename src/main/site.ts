@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain, session, WebContentsView } from "electron"
+import { setTimeout as delay } from "node:timers/promises"
 import { randomUUID } from "node:crypto"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
@@ -199,6 +200,27 @@ export class Site implements Driver {
     this.frame.show()
     const content=this.frame.getContentBounds(), view=this.view.getBounds()
     return {...view,x:content.x+view.x,y:content.y+view.y}
+  }
+
+  // Keep the isolated site on its own rendering path. This preview does
+  // not inspect page text or read form controls.
+  async watch(signal:AbortSignal, show:(image:string)=>void) {
+    const view=this.view
+    if (!view) throw new Issue("refresh")
+    while (!signal.aborted) {
+      if (this.view!==view || view.webContents.isDestroyed() || this.frame?.isMinimized())
+        throw new Issue("refresh")
+      if (this.ready) {
+        const shot=await view.webContents.capturePage()
+        if (!signal.aborted && this.view===view && this.ready && !shot.isEmpty()) {
+          const {width,height}=shot.getSize()
+          const scaled=Math.max(width,height)>1280?
+            shot.resize(width>=height?{width:1280}:{height:1280}):shot
+          show(scaled.toJPEG(74).toString("base64"))
+        }
+      }
+      await delay(125,undefined,{signal})
+    }
   }
 
   private async inspect() {

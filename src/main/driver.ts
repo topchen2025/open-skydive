@@ -1,5 +1,5 @@
 import { app, nativeImage, screen } from "electron"
-import { execFile } from "node:child_process"
+import { execFile, spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import path from "node:path"
 import type { Worker } from "tesseract.js"
@@ -9,11 +9,14 @@ import type { Driver } from "../core/session"
 import type { Language, Target } from "../core/types"
 
 const windows = process.platform === "win32"
-function call(op:string, args:Record<string,unknown>, signal:AbortSignal, partial?:(text:string)=>void):Promise<any> {
+function executable() {
   const root = app.isPackaged ? process.resourcesPath : path.resolve(__dirname,"../../native/bin")
-  const bin = path.join(root,windows?"windows/Bridge.exe":"bridge")
+  return path.join(root,windows?"windows/Bridge.exe":"bridge")
+}
+
+function call(op:string, args:Record<string,unknown>, signal:AbortSignal, partial?:(text:string)=>void):Promise<any> {
   return new Promise((resolve,reject)=>{
-    const child = execFile(bin,[],{
+    const child = execFile(executable(),[],{
       windowsHide:true,timeout:op==="voice" ? 40000:20000,maxBuffer:12*1024*1024,signal,encoding:"utf8"
     },(error,output)=>{
       if (error) return reject(new Issue(signal.aborted?"cancelled":"native"))
@@ -84,6 +87,41 @@ export class Desktop implements Driver {
     const result = await call("list",{},signal)
     this.available = result.targets
     return this.available
+  }
+
+  // One helper per explicitly selected window. Frames are never written to
+  // disk, OCR'd, treated as commands or handed to the model provider.
+  async watch(id:string, signal:AbortSignal, show:(image:string)=>void) {
+    if (!this.available.some(item=>item.id===id)) throw new Issue("refresh")
+    signal.throwIfAborted()
+    const child=spawn(executable(),[],{windowsHide:true,stdio:["pipe","pipe","ignore"]})
+    const close=()=>{ if (!child.killed) child.kill() }
+    signal.addEventListener("abort",close,{once:true})
+    child.on("error",()=>child.stdout.destroy())
+    child.stdin.on("error",()=>{})
+    const startup=setTimeout(close,12000)
+    child.stdin.end(JSON.stringify({op:"watch",id,host:process.pid}))
+    let buffer=""
+    try {
+      child.stdout.setEncoding("ascii")
+      for await (const chunk of child.stdout) {
+        if (signal.aborted) return
+        const lines=(buffer+chunk).split("\n")
+        buffer=lines.pop()!
+        if (buffer.length>4_000_000) throw new Issue("captureFailed")
+        for (const line of lines) {
+          const jpeg=line.trimEnd()
+          if (!jpeg.startsWith("/9j/") || jpeg.length>4_000_000) throw new Issue("captureFailed")
+          clearTimeout(startup)
+          show(jpeg)
+        }
+      }
+      if (!signal.aborted) throw new Issue("refresh")
+    } finally {
+      clearTimeout(startup)
+      signal.removeEventListener("abort",close)
+      close()
+    }
   }
 
   async quiet(id:string,elapsed:number,signal:AbortSignal) {

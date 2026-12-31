@@ -254,7 +254,11 @@ body.floating { display:grid; grid-template:59px 43px auto minmax(0,1fr) / 56px 
 }
 .floating .bar button,.floating .bar select { -webkit-app-region:no-drag }
 .floating .bar .icon,.floating .bar .toolbar { min-width:32px; width:32px; padding:0; height:32px; min-height:32px }
-.floating .bar .toolbar span { display:none }
+.floating .viewer .bar>.grow,.floating .bar .toolbar span { display:none }
+@media(min-width:505px) {
+  .floating .bar #live { width:auto; padding:0 9px; gap:5px; font-size:12px }
+  .floating .bar #live span { display:inline }
+}
 .floating #source { padding:0 6px; flex:1; max-width:none; justify-content:flex-start }
 .floating #source span {font-weight:460; font-size:12px }
 .floating #source i:first-child {color:var(--muted)}
@@ -270,6 +274,11 @@ body.floating { display:grid; grid-template:59px 43px auto minmax(0,1fr) / 56px 
 .floating #mic { margin-right:41px }
 .floating #send { margin-right:2px }
 .floating .response { grid-area:4/1/5/-1; display:flex; align-items:center; padding:0 14px; overflow:auto }
+.floating:has(#live[aria-pressed=true]) #stage {
+  grid-area:4/1/5/-1; display:grid; background:var(--desk); border-top:1px solid var(--line);
+}
+.floating:has(#live[aria-pressed=true]) .response { display:none }
+.floating:has(#live[aria-pressed=true]) #shot { max-height:94cqh }
 .floating #voiceBar { grid-area:3/1/4/-1; padding:4px 12px; height:42px }
 .floating #plan { width:100%; display:flex; align-items:center; gap:10px; margin-block:auto }
 .floating #headline { flex:1; max-height:64px; font-size:14px; overflow:auto; padding-right:5px }

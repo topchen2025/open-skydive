@@ -54,6 +54,14 @@ export class Session {
     return {x:plan.x,y:plan.y}
   }
 
+  // Preview pixels cannot create an action ticket. Taking a still, planning
+  // or changing targets aborts the feed before anything else can proceed.
+  startWatch(token:string) {
+    const frame=this.current(token)
+    if (this.pending) throw new Issue("refresh")
+    return {id:frame.target.id,signal:this.cancel()}
+  }
+
   async observe(token:string):Promise<Snapshot> {
     const old=this.current(token)
     if (this.pending) throw new Issue("refresh")

@@ -75,10 +75,17 @@ export function localIntent(input: string, labels: Label[], language: Language):
   const description=key(spoken)
   const field=/^(?:input(?:field|box)?|text(?:field|box)|输入框|文本框|编辑框|文本输入框)$/u.test(description)
   const search=/^(?:search(?:bar|field|box)|搜索(?:框|栏|输入框)|检索框|查询框)$/u.test(description)
-  if (!exact.length && (field || search)) {
+  const address=/^(?:addressbar|urlbar|地址栏|网址栏)$/u.test(description)
+  if (!exact.length && (field || search || address)) {
     const fields=labels.filter(item=>item.role==="input")
-    const candidates=search?fields.filter(item=>/search|搜索|查询|检索|搜一搜/i.test(item.text)):fields
-    if (candidates.length) hits=candidates
+    // A browser's omnibox often has "search" in its accessible name.
+    // Preserve literal names, IDs and choices between several page fields.
+    const navigation=(item:Label)=>/(?:addressandsearchbar|addressbar|urlbar|search.*or(?:type|enter)(?:an?)?(?:url|(?:web)?address|websitename)|地址栏|网址栏|搜索.*或输入(?:网址|网站名称|地址))/u.test(key(item.text))
+    const candidates=address?fields.filter(navigation):search?
+      fields.filter(item=>/search|搜索|查询|检索|搜一搜/i.test(item.text)):fields
+    const page=search?candidates.filter(item=>!navigation(item)):[]
+    if (page.length) hits=page
+    else if (candidates.length) hits=candidates
   }
   if (!hits.length && spoken && spoken!==term)
     return localIntent((kind==="click"?"click ":"find ")+spoken,labels,language)

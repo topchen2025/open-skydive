@@ -114,7 +114,7 @@ static class Bridge
         return list;
     }
 
-    static object Capture(Window win,bool check) {
+    static object Capture(Window win,bool check,bool preview=false) {
         bool foreground=GetForegroundWindow()==win.handle;
         int width = win.rect.Width, height = win.rect.Height;
         if ((long)width*height>48_000_000) throw new Reject("captureFailed");
@@ -126,14 +126,29 @@ static class Bridge
                 if (!PrintWindow(win.handle,dc,2)) throw new Reject("captureFailed");
             } finally { g.ReleaseHdc(dc); }
         }
-        double scale = Math.Min(1.0,2000.0/Math.Max(width,height));
-        using var bitmap = new Bitmap(full,(int)(width*scale),(int)(height*scale));
+        double scale = Math.Min(1.0,(preview?1280.0:2000.0)/Math.Max(width,height));
+        using var bitmap = new Bitmap(full,Math.Max(1,(int)(width*scale)),Math.Max(1,(int)(height*scale)));
         using var stream = new MemoryStream();
         var encoder = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID==ImageFormat.Jpeg.Guid);
         using var p = new EncoderParameters(1);
-        p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,90L);
+        p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,preview?74L:90L);
         bitmap.Save(stream,encoder,p);
+        if (preview) return Convert.ToBase64String(stream.ToArray());
         return new {win.stamp,win.name,foreground,controls=check?null:Controls(win),width=bitmap.Width,height=bitmap.Height,image=Convert.ToBase64String(stream.ToArray())};
+    }
+
+    // Keep rendering inside the selected HWND. Never capture the monitor or
+    // switch to another window when the source closes or is minimized.
+    static void Watch(Window selected,int host) {
+        using var parent=System.Diagnostics.Process.GetProcessById(host);
+        while (!parent.HasExited) {
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            var win=Windows(host).FirstOrDefault(w=>w.id==selected.id) ?? throw new Reject("refresh");
+            Console.WriteLine((string)Capture(win,true,true));
+            Console.Out.Flush();
+            int left=125-(int)clock.ElapsedMilliseconds;
+            if (left>0) System.Threading.Thread.Sleep(left);
+        }
     }
 
     // Check inactivity without a keyboard hook or any access to typed data.
@@ -244,6 +259,7 @@ static class Bridge
                 if (req.op=="list") result=new {targets=windows.Select(w=>new {w.id,w.name})};
                 else {
                     var win = windows.FirstOrDefault(w=>w.id==req.id) ?? throw new Reject("refresh");
+                    if (req.op=="watch") { Watch(win,req.host); return; }
                     // A focused control can be painted differently while the
                     // review window is active. Compare in the original state.
                     if (req.op=="check" && req.foreground==true) {

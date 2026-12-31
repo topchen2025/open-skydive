@@ -47,6 +47,34 @@ async function check(){
       await main.locator("#shot").waitFor()
     }
     await ready()
+    // Drive the actual native preview while a command is being typed.
+    // Force a large visual change so a new JPEG of a static page cannot pass.
+    await main.click("#live")
+    const dominant=channel=>main.waitForFunction(channel=>{
+      const image=document.querySelector("#shot")
+      if (!image.complete || !image.naturalWidth) return false
+      const canvas=document.createElement("canvas")
+      const ctx=canvas.getContext("2d",{willReadFrequently:true})
+      ctx.drawImage(image,0,0,32,20)
+      const rgb=ctx.getImageData(0,0,32,20).data
+      let changed=0
+      for (let i=0;i<rgb.length;i+=4) {
+        if (rgb[i+channel]>rgb[i+1]+40 && rgb[i+channel]>rgb[i+2-channel]+40) changed++
+      }
+      return changed>32*20*0.22
+    },channel,{timeout:20000})
+    await page.evaluate(()=>document.body.style.backgroundColor="#1241ff")
+    await dominant(2)
+    await main.fill("#input","Find Destination")
+    await page.evaluate(()=>document.body.style.backgroundColor="#ff3013")
+    await dominant(0)
+    assert.equal(await main.inputValue("#input"),"Find Destination")
+    await page.evaluate(()=>document.body.style.backgroundColor="white")
+    await main.click("#live")
+    await ready()
+    assert.equal(await main.locator("#live").getAttribute("aria-pressed"),"false")
+    assert.equal(await main.isVisible("#confirm"),false)
+    console.log("✓ Native preview followed the chosen Chrome window through two color changes while typing")
     const expected="Kyoto 京都 18"
     await main.fill("#input","Click Destination then type "+expected+" then click Schedule")
     await main.press("#input","Enter")

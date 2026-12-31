@@ -23,14 +23,13 @@ let saved = false, note = "", showBoxes = false, running = false, revision = 0
 let demoLabels:Label[] = []
 type Routine = {goal:string,steps:string[],index:number,done:Intent["kind"][],auto:boolean,demo?:boolean}
 let routine:Routine|undefined
-let floating=false, live=false, observing=false
+let floating=false, live=false
 let recent:string[]=[]
 let autoTimer=0
 let preferences=""
 let pace=1350
 let voiceId=0, listening=false, voiceDeadline=0, voiceTimer=0
 let spokenTarget:Label|undefined
-const idle=()=>!document.querySelector("dialog[open]") && !running && !plan
 const isDemo = () => current===demoId
 const labels = () => isDemo()?demoLabels:frame?.labels??[]
 const provider = () => settings.providers.find(p=>p.id===settings.active)!
@@ -141,6 +140,13 @@ function translate() {
   renderSource()
 }
 
+function sourceTitle() {
+  const name=frame?.target.name
+  const short=floating && name?name.replace(/^(?:Google Chrome|Microsoft Edge|Safari|Firefox) — /u,""):name
+  text("title",isDemo()?t("board"):short??t("choose"))
+  button("source").title=name??t("choose")
+}
+
 function renderSource() {
   const demo=isDemo()
   document.body.classList.toggle("demo",demo)
@@ -154,8 +160,7 @@ function renderSource() {
   if (frame) shot.src=imageURL(frame.image)
   else shot.removeAttribute("src")
   el("demoBadge").hidden=!demo
-  text("title",demo?t("board"):frame?.target.name??t("choose"))
-  button("source").title=demo?t("choose"):frame?.target.name??t("choose")
+  sourceTitle()
   const modes=[new Option(t("local"),"local")]
   if (!demo && frame) {
     modes.push(new Option(provider().name+" · "+t("text"),"text"))
@@ -228,8 +233,9 @@ function draw() {
   const boxes=el("boxes")
   boxes.replaceChildren()
   el("labels").setAttribute("aria-pressed",String(showBoxes))
-  q("#inspect span").textContent=labels().length+" "+t("rows")
+  q("#inspect span").textContent=live?t("inspect"):labels().length+" "+t("rows")
   el("pointer").hidden=true
+  if (live) return
   const active=plan && "x" in plan ? plan : undefined
   for (const b of labels()) {
     const marked=active?.label===b.id
@@ -313,8 +319,9 @@ function present(next:Plan,request:string) {
   document.body.classList.add("awaiting")
   text("kind",t(next.kind==="answer"?mode()==="local"?"multiple":"answer":"plan"))
   const label="label" in next ? labels().find(b=>b.id===next.label)?.text : ""
+  const gap=settings.language==="zh" && label && /^[a-z0-9#]/iu.test(label)?" ":""
   const headline=next.kind==="answer"?"":next.kind==="type"?t("type")+"“"+next.text+"”":
-    next.kind==="scroll"?t(next.direction):t(next.kind)+(label||t("at"))
+    next.kind==="scroll"?t(next.direction):t(next.kind)+gap+(label||t("at"))
   text("headline",headline)
   const details=next.kind==="answer"?next.message:
     [next.message,t(isDemo()?"readyDemo":next.kind==="type"?"sensitive":"readyReal")].filter(Boolean).join("\n")
@@ -402,6 +409,7 @@ function submit() {
   if (running) return
   const instruction=command.value.trim()
   if (!instruction) {command.focus();return}
+  if (live) return freeze(submit)
   clearPlan()
   if (!isDemo() && !frame) return
   try {
@@ -554,47 +562,68 @@ function execute() {
   })
 }
 
-function follow(on:boolean) {
-  if (!on && live && observing) void api.cancel(false)
-  live=!!frame && on
+// Only a still has target IDs and can enter a review. Live pixels stay in
+// the viewer while typing and dictating, never in a model request.
+let feedId=0
+function follow(on:boolean, keepPicture=false) {
+  if (on===live || on && (!frame || excluded.size>0)) return
+  const id=++feedId
+  live=on
   el("live").setAttribute("aria-pressed",String(live))
+  q("#live span").textContent=t(live?"pauseLive":"live")
+  el("live").title=t(live?"pauseLiveHint":"liveHint")
+  el("live").setAttribute("aria-label",el("live").title)
   text("privacy",t(live?"following":mode()==="local"?"private":"review"))
-}
-async function pollWindow() {
-  if (!live || !frame || !idle() || observing || document.hidden || command.value || excluded.size || routine || listening) return
-  const before=frame
-  observing=true
-  try {
-    const response=await api.observe(before.token)
-    if (frame!==before || !live) return
-    if (!response.ok) {
-      if (idle() && live && response.error!=="cancelled") {
-        follow(false)
-        showError(new Issue(response.error))
+  if (live) showBoxes=false
+  draw()
+  fitBar()
+  if (live && frame) {
+    void api.watch(frame.token).then(result=>{
+      if (id!==feedId) return
+      follow(false)
+      if (!result.ok && result.error!=="cancelled") {
+        frame=undefined
+        renderSource()
+        showError(new Issue(result.error))
       }
-      return
-    }
-    if (plan || running) return
-    const sharing=mode()
-    frame=response.value
+    })
+  } else {
+    void api.cancel(false)
+    if (frame && !keepPicture) (el("shot") as HTMLImageElement).src=imageURL(frame.image)
+  }
+}
+
+function freeze(next:()=>void=()=>{}) {
+  if (!live || !frame) return
+  const {token}=frame
+  const sharing=mode()
+  follow(false,true)
+  frame=undefined
+  const expected=revision+1
+  void work("reading",()=>api.observe(token),fresh=>{
+    frame=fresh
     renderSource()
     select("mode").value=sharing
     help()
-  } finally {observing=false}
+    if (listening) markSpeech(command.value)
+    queueMicrotask(()=>{ if (expected===revision && frame===fresh) next() })
+  })
 }
+
 let lastHeight=0
 function fitBar() {
   if (!floating) { lastHeight=0; return }
   const showingDialog=!!document.querySelector("dialog[open]")
   const answerHeight=plan?.kind==="answer" && plan.options?Math.min(370,80+plan.options.labels.length*42):184
   const height=showingDialog?658:102+(!listening?0:42)+(
-    !el("plan").hidden ? plan?.kind==="answer"?answerHeight:80 : !el("notice").hidden?74:0)
+    live?296:!el("plan").hidden ? plan?.kind==="answer"?answerHeight:80 : !el("notice").hidden?74:0)
   if (height!==lastHeight) {
     lastHeight=height
     void api.compactSize(height)
   }
 }
 function updateLayout() {
+  sourceTitle()
   document.body.classList.toggle("floating",floating)
   el("compact").setAttribute("aria-pressed",String(floating))
   q("#compact span").textContent=t(floating?"expand":"compact")
@@ -677,10 +706,10 @@ function choose(id:string) {
 function updateCount() {
   text("count",`${labels().length-excluded.size} / ${labels().length} ${t("rows")}`)
 }
-function review(instruction="") {
+function review(instruction=""):void {
   endVoice()
+  if (live) return freeze(()=>review(instruction))
   pauseSequence()
-  follow(false)
   const image=!!instruction && mode()==="image"
   if (image && excluded.size) { notice(t("problem"),t("hidden"),true);return }
   text("reviewTitle",t(instruction?"preview":"inspect"))
@@ -735,7 +764,7 @@ function setChecked(checked:boolean) {
 // This path does not create a ticket, call a model or actuate the target.
 function markSpeech(phrase="") {
   let candidate:Label|undefined
-  if (phrase && !running && mode()==="local") {
+  if (phrase && !running && !live && mode()==="local") {
     if (plan) { clearPlan();help();void api.cancel(false) }
     try {
       const [first]=splitCommands(phrase)
@@ -815,7 +844,10 @@ async function start() {
   settings=value(await api.settings())
   translate()
   demoPlan()
-  window.setInterval(()=>void pollWindow(),1900)
+  api.onFrame((token,image)=>{
+    if (live && !running && frame?.token===token)
+      (el("shot") as HTMLImageElement).src=imageURL(image)
+  })
   api.onEvent((event,detail)=>{
     if (event==="transcript" && listening && detail) {
       command.value=detail
@@ -843,22 +875,22 @@ async function start() {
     sizing.observe(host,{attributes:true,attributeFilter:["open","hidden"]})
   bind("compact",()=>void setCompact(!floating))
   bind("live",()=>{
-    endVoice()
-    if (!live && excluded.size) { notice(t("problem"),t("liveProtected"),true); return }
+    if (live) return freeze()
+    if (excluded.size) { notice(t("problem"),t("liveProtected"),true); return }
     if (plan) { clearPlan(); help(); void api.cancel(false) }
-    if (!live) { routine=undefined;notice() }
-    follow(!live)
-    if (live) void pollWindow()
+    routine=undefined
+    notice()
+    follow(true)
   })
   bind("annotate",async()=>{
     endVoice()
+    if (live) return freeze(()=>button("annotate").click())
     pauseSequence()
-    follow(false)
     const token=frame?.token??(isDemo()?demoId:"")
     const result=await api.annotate(token)
     if (!result.ok) showError(new Issue(result.error))
   })
-  bind("history",()=>{endVoice();pauseSequence();history()})
+  bind("history",()=>{endVoice();pauseSequence();if(live)freeze(history);else history()})
   input("automatic").onchange=()=>{ if (!input("automatic").checked) pauseSequence() }
   bind("saveTrip",()=>showBoxes?local(t("click")+"#1"):demoPlan())
   q(".tripNote").onclick=()=>{
@@ -868,7 +900,7 @@ async function start() {
     command.value=t("type")
     command.focus()
   }
-  bind("site",()=>{endVoice();pauseSequence();void api.site()})
+  bind("site",()=>{endVoice();follow(false);pauseSequence();void api.site()})
   bind("existing",openPicker)
   bind("source",openPicker)
   el("shot").onclick=event=>{
@@ -876,11 +908,16 @@ async function start() {
     endVoice()
     const box=el("shot").getBoundingClientRect()
     const x=(event.clientX-box.left)/box.width,y=(event.clientY-box.top)/box.height
-    const token=frame.token
-    clearPlan()
-    select("mode").value="local"
-    command.value=""
-    void work("reading",()=>api.selectPoint(token,x,y),step=>present(step,t("marked")))
+    const mark=()=>{
+      if (!frame) return
+      const token=frame.token
+      clearPlan()
+      select("mode").value="local"
+      command.value=""
+      void work("reading",()=>api.selectPoint(token,x,y),step=>present(step,t("marked")))
+    }
+    if (live) freeze(mark)
+    else mark()
   }
   bind("choose",openPicker)
   bind("refresh",()=>choose(current))
@@ -897,7 +934,7 @@ async function start() {
     void api.cancel(true)
     renderSource()
   })
-  bind("labels",()=>{showBoxes=!showBoxes;draw()})
+  bind("labels",()=>{ if (live) freeze(()=>{showBoxes=true;draw()}); else {showBoxes=!showBoxes;draw()} })
   bind("inspect",()=>review())
   bind("confirm",execute)
   bind("cancel",stop)
@@ -908,6 +945,7 @@ async function start() {
   })
   bind("language",async()=>{
     endVoice()
+    if (live) return freeze(()=>button("language").click())
     const {id,model,endpoint}=profile()
     const result=await api.save({id,model,endpoint},"",settings.language==="zh"?"en":"zh",false)
     if (!result.ok) { notice(t("problem"),errorMessage(new Issue(result.error)),true); return }
@@ -935,7 +973,7 @@ async function start() {
       row.hidden=!row.textContent?.toLocaleLowerCase().includes(term)
     }
   }
-  select("mode").onchange=()=>{ endVoice();clearPlan(); help();void api.cancel(false) }
+  select("mode").onchange=()=>{ endVoice();clearPlan(); help();if (!live) void api.cancel(false) }
   for(const close of document.querySelectorAll<HTMLButtonElement>(".close")) close.onclick=()=>close.closest("dialog")!.close()
   dialog("review").onclose=()=>{
     if (dialog("review").open) return

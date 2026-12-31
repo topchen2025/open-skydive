@@ -81,6 +81,27 @@ function handlers() {
     return site.target?[site.target,...items]:items
   })
   register("capture",id=>{ layout.dismiss(); return workspace.capture(id) })
+  register("watch",async token=>{
+    if (!win.isVisible() || win.isMinimized()) throw new Issue("refresh")
+    const {id,signal}=workspace.startWatch(token)
+    const stop=()=>{ if (!signal.aborted) workspace.cancel() }
+    const send=(image:string)=>{
+      if (!signal.aborted && !win.isDestroyed()) win.webContents.send("preview",token,image)
+    }
+    win.once("minimize",stop)
+    win.once("hide",stop)
+    win.once("unresponsive",stop)
+    try {
+      if (id===siteId) await site.watch(signal,send)
+      else await driver.watch(id,signal,send)
+    } catch (err) {
+      if (!signal.aborted) throw err
+    } finally {
+      win.off("minimize",stop)
+      win.off("hide",stop)
+      win.off("unresponsive",stop)
+    }
+  })
   register("observe",token=>workspace.observe(token))
   register("compact",on=>layout.compact(on===true))
   register("compactSize",height=>layout.resize(height))

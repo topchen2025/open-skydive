@@ -10,6 +10,8 @@ const api:API = {
   targets:()=>ipcRenderer.invoke("targets"),
   openPrivacy:pane=>ipcRenderer.invoke("openPrivacy",pane),
   capture:id=>ipcRenderer.invoke("capture",id),
+  watch:token=>ipcRenderer.invoke("watch",token),
+  onFrame:callback=>{ipcRenderer.on("preview",(_,token,image)=>callback(token,image))},
   observe:token=>ipcRenderer.invoke("observe",token),
   compact:on=>ipcRenderer.invoke("compact",on),
   compactSize:height=>ipcRenderer.invoke("compactSize",height),

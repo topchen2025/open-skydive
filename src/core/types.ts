@@ -62,6 +62,8 @@ export type API = {
   targets(): Promise<Reply<Target[]>>
   openPrivacy(pane:"screen"|"control"):Promise<Reply<void>>
   capture(id: string): Promise<Reply<Snapshot>>
+  watch(token:string):Promise<Reply<void>>
+  onFrame(callback:(token:string,image:string)=>void):void
   observe(token:string):Promise<Reply<Snapshot>>
   compact(on:boolean):Promise<Reply<boolean>>
   compactSize(height:number):Promise<Reply<void>>
