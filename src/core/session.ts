@@ -18,6 +18,8 @@ export class Session {
 
   constructor(private readonly driver:Driver, private readonly now = Date.now) {}
 
+  get signal() { return this.controller.signal }
+
   cancel(clear = false) {
     this.controller.abort()
     this.pending = undefined
@@ -32,6 +34,31 @@ export class Session {
     signal.throwIfAborted()
     this.frame = frame
     const {stamp:_,...snapshot} = frame
+    return snapshot
+  }
+
+  // A live update is optional. Keep the previous frame usable while the new
+  // capture runs. A foreground command always wins and cancels the update.
+  current(token:string):Frame {
+    if (!this.frame || this.frame.token!==token) throw new Issue("refresh")
+    return this.frame
+  }
+
+  marker(ticket:string) {
+    const plan=this.pending
+    if (!plan || !("x" in plan) || plan.ticket!==ticket) throw new Issue("refresh")
+    return {x:plan.x,y:plan.y}
+  }
+
+  async observe(token:string):Promise<Snapshot> {
+    const old=this.current(token)
+    if (this.pending) throw new Issue("refresh")
+    const signal=this.cancel()
+    const frame=await this.driver.capture(old.target.id,signal)
+    signal.throwIfAborted()
+    if (frame.target.id!==old.target.id) throw new Issue("refresh")
+    this.frame=frame
+    const {stamp:_,...snapshot}=frame
     return snapshot
   }
 
@@ -57,6 +84,10 @@ export class Session {
     } else {
       if (omit.length && sharing==="image") throw new Issue("hidden")
       const labels = frame.labels.filter(b => !omit.includes(b.id))
+      const {completed=[],preferences=""}=query
+      if (!Array.isArray(completed) || completed.length>8 ||
+          !completed.every(k=>["click","type","point","scroll"].includes(k)) ||
+          (preferences!=="" && !validText(preferences))) throw new Issue("badText")
       const requiredAction=constraint(instruction,labels,language)
       const prompt:Prompt = {
         system:requiredAction ? [
@@ -65,7 +96,8 @@ export class Session {
           'For an unsafe or incorrect action reply {"kind":"answer","message":"why it is unsafe"}.',
           "Never add extra keys, markdown or commentary."
         ].join("\n") : systemText(language,sharing==="image"),
-        user:JSON.stringify({instruction,requiredAction,labels:labels.map(({id,text})=>({id,text}))}),
+        user:JSON.stringify({instruction,requiredAction,completed:completed.length?completed:undefined,
+          preferences:preferences||undefined,labels:labels.map(({id,text,role})=>({id,text,role}))}),
         image:sharing==="image" ? frame.image : undefined
       }
       const raw = await model(prompt,signal)

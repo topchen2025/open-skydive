@@ -80,8 +80,8 @@ func capture(_ win: Window, fast: Bool) async throws -> Object {
     let image = try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config)
     guard let jpeg = NSBitmapImageRep(cgImage:image).representation(using:.jpeg,properties:[.compressionFactor:0.88])
     else { throw fail("captureFailed") }
-    return ["stamp":win.stamp, "width":image.width, "height":image.height, "image":jpeg.base64EncodedString(),
-            "labels":fast ? [] : try recognize(image)]
+    return ["stamp":win.stamp, "name":win.name, "width":image.width, "height":image.height, "image":jpeg.base64EncodedString(),
+            "labels":fast ? [] : try recognize(image), "controls":fast ? [] : controls(win)]
 }
 
 func attribute(_ el: AXUIElement, _ key: String) -> CFTypeRef? {
@@ -103,14 +103,81 @@ func inWebPage(_ element: AXUIElement) -> Bool {
     return false
 }
 
-func matches(_ item: AXUIElement, _ bounds: CGRect) -> Bool {
+func boundsOf(_ item: AXUIElement) -> CGRect? {
     guard let pos = attribute(item,kAXPositionAttribute), let size = attribute(item,kAXSizeAttribute),
-          CFGetTypeID(pos)==AXValueGetTypeID(), CFGetTypeID(size)==AXValueGetTypeID() else { return false }
+          CFGetTypeID(pos)==AXValueGetTypeID(), CFGetTypeID(size)==AXValueGetTypeID() else { return nil }
     var p = CGPoint.zero, s = CGSize.zero
     guard AXValueGetValue(pos as! AXValue,.cgPoint,&p), AXValueGetValue(size as! AXValue,.cgSize,&s)
-    else { return false }
+    else { return nil }
+    return CGRect(origin:p,size:s)
+}
+
+func matches(_ item: AXUIElement, _ bounds: CGRect) -> Bool {
+    guard let frame=boundsOf(item) else { return false }
+    let p=frame.origin, s=frame.size
     return abs(p.x-bounds.minX)<3 && abs(p.y-bounds.minY)<3 &&
         abs(s.width-bounds.width)<3 && abs(s.height-bounds.height)<3
+}
+
+
+func targetWindow(_ ax:AXUIElement, _ win:Window) -> AXUIElement? {
+    let items=(attribute(ax,kAXWindowsAttribute) as? [AXUIElement] ?? []).filter { matches($0,win.bounds) }
+    if items.count==1 { return items[0] }
+    let named=items.filter {
+        guard let title=attribute($0,kAXTitleAttribute) as? String, !title.isEmpty else { return false }
+        return win.name.hasSuffix(" — "+title.prefix(140))
+    }
+    return named.count==1 ? named[0] : nil
+}
+
+// OCR may combine adjacent buttons into a line. Supplement it with visible
+// control names and rectangles. Never query text values or other windows' trees.
+func controls(_ win:Window) -> [Object] {
+    guard AXIsProcessTrusted() else { return [] }
+    let ax=AXUIElementCreateApplication(win.pid)
+    AXUIElementSetMessagingTimeout(ax,0.15)
+    guard let root=targetWindow(ax,win) else { return [] }
+    let roles=["AXButton":"button","AXMenuButton":"button","AXLink":"link","AXCheckBox":"checkbox",
+               "AXRadioButton":"option","AXTextField":"input","AXTextArea":"input","AXComboBox":"input",
+               "AXPopUpButton":"button","AXTab":"tab","AXSwitch":"switch"]
+    let start=ProcessInfo.processInfo.systemUptime
+    var result=[Object](), queue=[root], index=0
+    while index<queue.count && index<600 && result.count<130 && ProcessInfo.processInfo.systemUptime-start<0.4 {
+        let item=queue[index]
+        index += 1
+        guard let role=attribute(item,kAXRoleAttribute) as? String else { continue }
+        if let type=roles[role] {
+            guard attribute(item,kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
+                  attribute(item,kAXEnabledAttribute) as? Bool != false,
+                  let full=boundsOf(item) else { continue }
+            let rect=full.intersection(win.bounds)
+            guard rect.width>=7,rect.height>=7,rect.height<win.bounds.height*0.55,
+                  rect.width*rect.height<win.bounds.width*win.bounds.height*0.2 else { continue }
+            let names=type=="input" ? ["AXPlaceholderValue","AXTitle"] : ["AXTitle","AXDescription"]
+            let name=names.lazy.compactMap { attribute(item,$0) as? String }.first { !$0.isEmpty && $0.count<145 }
+            guard let name, !name.contains("\n") else { continue }
+            var visible:AXUIElement?
+            guard AXUIElementCopyElementAtPosition(ax,Float(rect.midX),Float(rect.midY),&visible) == .success,
+                  var hit=visible else { continue }
+            for _ in 0..<6 {
+                if CFEqual(hit,item) {
+                    result.append(["text":name,"role":type,
+                        "x":(rect.minX-win.bounds.minX)/win.bounds.width,"y":(rect.minY-win.bounds.minY)/win.bounds.height,
+                        "w":rect.width/win.bounds.width,"h":rect.height/win.bounds.height])
+                    break
+                }
+                guard let parent=attribute(hit,kAXParentAttribute), CFGetTypeID(parent)==AXUIElementGetTypeID() else { break }
+                hit=parent as! AXUIElement
+            }
+        } else if !["AXStaticText","AXImage","AXScrollBar","AXMenu","AXMenuBar"].contains(role) {
+            var children:CFArray?
+            if AXUIElementCopyAttributeValues(item,kAXChildrenAttribute as CFString,0,100,&children) == .success,
+               let next=children as? [AXUIElement] {
+                queue.append(contentsOf:next.prefix(max(0,900-queue.count)))
+            }
+        }
+    }
+    return result
 }
 
 @MainActor
@@ -119,8 +186,7 @@ func focus(_ win: Window) async throws -> AXUIElement {
     let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String:true]
     guard AXIsProcessTrustedWithOptions(options as CFDictionary) else { throw fail("controlPermission") }
     guard let app = NSRunningApplication(processIdentifier:win.pid) else { throw fail("refresh") }
-    let candidates = (attribute(ax,kAXWindowsAttribute) as? [AXUIElement] ?? []).filter { matches($0,win.bounds) }
-    if candidates.count == 1 { AXUIElementPerformAction(candidates[0],kAXRaiseAction as CFString) }
+    if let candidate=targetWindow(ax,win) { AXUIElementPerformAction(candidate,kAXRaiseAction as CFString) }
     app.activate(options:[])
     try await Task.sleep(nanoseconds:250_000_000)
     guard app.isActive, let top = windows().first(where: { $0.pid == win.pid }),
@@ -220,6 +286,9 @@ func act(_ win: Window, _ req: Request) async throws {
         up.setIntegerValueField(.mouseEventClickState,value:1)
         down.post(tap:.cghidEventTap)
         up.post(tap:.cghidEventTap)
+        // Let the system finish dispatching the synthetic click before the
+        // host starts watching the pointer for user takeover.
+        try await Task.sleep(nanoseconds:160_000_000)
     case "scroll":
         guard let event = CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:1,
              wheel1:req.direction=="up" ? 400 : -400,wheel2:0,wheel3:0) else { throw fail("controlPermission") }
@@ -257,12 +326,27 @@ final class Voice {
                 if partial.isEmpty { continuation.resume(throwing:fail("noVoice")) }
                 else { continuation.resume(returning:partial) }
             }
+            var lastChange=0
             recognizer.queue = .main
             task = recognizer.recognitionTask(with:request) { [weak self] result,error in
-                if let result { self?.partial = result.bestTranscription.formattedString }
+                if let result, !finished {
+                    let text = result.bestTranscription.formattedString
+                    if self?.partial != text {
+                        self?.partial = text
+                        if var data=try? JSONSerialization.data(withJSONObject:["partial":text]) {
+                            data.append(10)
+                            FileHandle.standardOutput.write(data)
+                        }
+                        lastChange += 1
+                        let current=lastChange
+                        DispatchQueue.main.asyncAfter(deadline:.now()+1.1) {
+                            if current==lastChange && !text.isEmpty { finish() }
+                        }
+                    }
+                }
                 if error != nil || result?.isFinal == true { finish() }
             }
-            DispatchQueue.main.asyncAfter(deadline:.now()+7) { finish() }
+            DispatchQueue.main.asyncAfter(deadline:.now()+14) { finish() }
         }
     }
 }
@@ -279,6 +363,12 @@ struct Bridge {
             if request.op == "list" { reply(["targets":targets.map { ["id":$0.key,"name":$0.name] }]) }
             guard let win = targets.first(where:{$0.key==request.id}) else { throw fail("refresh") }
             if request.op == "capture" || request.op == "check" { reply(try await capture(win,fast:request.op=="check")) }
+            if request.op == "locate" {
+                guard request.stamp == win.stamp else { throw fail("refresh") }
+                _ = try await focus(win)
+                reply(["x":Int(win.bounds.minX),"y":Int(win.bounds.minY),
+                       "width":Int(win.bounds.width),"height":Int(win.bounds.height)])
+            }
             try await act(win,request)
             reply(["ok":true])
         } catch Failure.reason(let code) { reply(["error":code]) }

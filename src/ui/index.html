@@ -8,15 +8,24 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="app.js"></script>
 </head>
-<body>
+<body class="workspace">
   <header>
-    <img src="mark.svg" width="32" alt=""><strong>Open Skydive</strong>
-    <div class="grow"></div>
-    <button id="existing" class="primary"><i data-icon="window"></i><span data-t="existing"></span></button>
+    <div id="brand"><img src="mark.svg" width="30" alt=""><strong>Open Skydive</strong></div>
+    <div class="separator"></div>
+    <button id="existing" class="toolbar"><i data-icon="window"></i><span data-t="existing"></span><i data-icon="chevron"></i></button>
+    <button id="site" class="toolbar" data-tip="website"><i data-icon="globe"></i><span data-t="newWeb"></span></button>
+    <div class="grow drag"></div>
     <kbd id="shortcut"></kbd>
+    <button id="compact" class="toolbar" data-tip="compact" aria-pressed="false"><i data-icon="compact"></i><span data-t="compact"></span></button>
+    <div class="separator"></div>
     <button id="language" class="quiet"></button>
     <button id="pin" class="icon" data-icon="pin" data-tip="pin" aria-pressed="false"></button>
     <button id="settings" class="icon" data-icon="settings" data-tip="settings"></button>
+    <div id="windowActions">
+      <button id="minimize" class="icon" data-icon="minimize" data-tip="minimize"></button>
+      <button id="maximize" class="icon" data-icon="maximize" data-tip="maximize"></button>
+      <button id="closeWindow" class="icon" data-icon="x" data-tip="close"></button>
+    </div>
   </header>
   <main>
     <section class="viewer">
@@ -24,25 +33,26 @@
         <button id="source"><i data-icon="window"></i><span id="title"></span><i data-icon="chevron"></i></button>
         <span id="demoBadge" data-t="demo"></span>
         <div class="grow"></div>
-        <button class="icon" id="site" data-icon="globe" data-tip="website"></button>
+        <button class="toolbar" id="live" aria-pressed="false" data-tip="liveHint" hidden><i data-icon="live"></i><span data-t="live"></span></button>
+        <button class="icon" id="annotate" data-icon="pen" data-tip="annotate"></button>
         <button class="icon" id="labels" aria-pressed="false" data-icon="scan" data-tip="labels"></button>
         <button class="icon" id="refresh" data-icon="refresh" data-tip="refresh"></button>
       </div>
       <div id="stage">
         <div id="preview">
-          <div id="trip">
-            <div class="nav"><i data-icon="compass"></i> Waypoint <span class="grow"></span><span data-t="myTrips"></span><span class="avatar">J</span></div>
-            <div class="lake"></div>
+          <article id="trip">
+            <div class="nav"><img src="lake.svg" width="29" alt=""><b>Waypoint</b><span class="grow"></span><i data-icon="heart"></i><span id="myTrips"></span></div>
+            <div class="photos"><img src="varenna.jpg" alt="Varenna"><img src="como.jpg" alt="Lake Como"><img src="ferry.jpg" alt="Boats at Varenna"></div>
             <div class="details">
               <div class="row">
-                <div><div class="eyebrow" data-t="italy"></div><h1 data-t="lake"></h1></div>
+                <div><div class="eyebrow"><i data-icon="mapPin"></i><span data-t="italy"></span></div><h1 data-t="lake"></h1></div>
                 <div class="grow"></div>
-                <button id="saveTrip" data-label="1"><i data-icon="heart"></i><span></span></button>
+                <button id="saveTrip" data-label="1" aria-pressed="false"><i data-icon="heart"></i><span></span></button>
               </div>
               <div class="tripInfo"><i data-icon="calendar"></i><span data-t="dates"></span><b>·</b><i data-icon="users"></i><span data-t="travelers"></span></div>
-              <div class="tripNote" data-label="2"><i data-icon="pencil"></i><span id="note"></span></div>
+              <button class="tripNote" data-label="2"><i data-icon="pencil"></i><span id="note"></span></button>
             </div>
-          </div>
+          </article>
           <img id="shot" hidden alt="" draggable="false" data-tip="markPoint">
           <div id="boxes"></div>
           <div id="pointer" hidden><i data-icon="cursor"></i><span id="pointerText"></span></div>
@@ -50,65 +60,93 @@
         <div id="empty" hidden><i data-icon="window"></i><p data-t="empty"></p><button id="choose" data-t="choose" class="primary"></button></div>
       </div>
       <div class="status">
-        <i data-icon="shield"></i><span id="privacy"></span>
+        <i data-icon="lock"></i><span id="privacy"></span>
         <div class="grow"></div>
         <button id="inspect"><i data-icon="list"></i><span></span></button>
       </div>
     </section>
     <section class="assistant">
       <div class="bar">
-        <i data-icon="spark"></i><strong data-t="assistant"></strong>
+        <strong data-t="assistant"></strong>
         <div class="grow"></div>
-        <button id="clear" class="icon" data-icon="clear" data-tip="clear"></button>
+        <button id="history" class="icon" data-icon="history" data-tip="recent"></button>
+        <button id="clear" class="icon" data-icon="x" data-tip="clear"></button>
       </div>
       <div class="response" aria-live="polite">
         <div id="conversation"></div>
         <div id="plan" hidden>
-          <div class="badge"><i data-icon="cursor"></i><span id="kind"></span></div>
+          <div class="badge"><span id="kind"></span><span id="progress"></span></div>
+          <div id="previous"></div>
           <h2 id="headline"></h2>
+          <div id="nextSteps"></div>
           <p id="detail"></p>
+          <div id="matches" hidden></div>
           <div class="actions" id="actions">
             <button id="confirm" class="primary"></button>
             <button id="cancel" class="outline" data-t="cancel"></button>
           </div>
+          <label id="batch" hidden><input type="checkbox" id="automatic"><span data-t="batch"></span></label>
         </div>
+        <div id="notice" hidden><i data-icon="check"></i><div><strong></strong><p></p><button id="privacySettings" class="outline" hidden></button></div></div>
         <div id="help">
           <h2 id="helpTitle"></h2><p id="helpText"></p>
           <div id="examples"></div>
         </div>
-        <div id="notice" hidden><i data-icon="check"></i><div><strong></strong><p></p></div></div>
       </div>
       <form id="composer">
-        <div id="modes"><select id="mode" data-tip="mode"></select><button type="button" class="icon" data-icon="sliders" data-tip="settings" id="configure"></button></div>
+        <div id="voiceBar" hidden><i data-icon="live"></i><span id="voiceStatus"></span><div class="grow"></div><button id="endVoice" type="button" data-t="endVoice"></button></div>
         <div id="entry">
           <textarea rows="2" id="input" maxlength="500" autocomplete="off" spellcheck="false"></textarea>
           <div class="row">
+            <div id="modes"><select id="mode" data-tip="mode"></select><button type="button" class="icon" data-icon="sliders" data-tip="settings" id="configure"></button></div>
+            <div class="grow"></div>
             <button type="button" class="icon" id="mic" data-icon="mic" data-tip="mic"></button>
-            <span id="hint"></span><div class="grow"></div>
             <button id="send" data-icon="arrow" class="primary icon" data-tip="submit"></button>
           </div>
         </div>
+        <div class="row foot"><span id="hint"></span><div class="grow"></div><span id="interrupt"></span></div>
       </form>
     </section>
   </main>
+  <dialog id="recents"><div class="bar"><h2 data-t="recent"></h2><div class="grow"></div><button class="icon close" data-icon="x" data-tip="close"></button></div>
+    <p data-t="historyHint"></p><div id="recentRows"></div>
+  </dialog>
   <dialog id="picker"><div class="bar"><h2 data-t="choose"></h2><div class="grow"></div><button class="icon close" data-icon="x" data-tip="close"></button></div>
-    <p data-t="pickHint"></p><input id="filter" type="search" autocomplete="off"><div id="windows"></div>
+    <p data-t="pickHint"></p><input id="filter" type="search" data-tip="search" autocomplete="off"><div id="windows"></div>
   </dialog>
   <dialog id="preferences">
     <div class="bar"><h2 data-t="settings"></h2><div class="grow"></div><button class="icon close" data-icon="x" data-tip="close"></button></div>
+    <div class="tabs"><button id="modelsTab" data-t="models" aria-pressed="true"></button><button id="controlsTab" data-t="controls" aria-pressed="false"></button></div>
+    <div id="modelsPane">
     <p data-t="prefHint"></p>
     <label><span data-t="provider"></span><select id="provider"></select></label>
     <label><span data-t="model"></span><input id="model" spellcheck="false" autocomplete="off" maxlength="180"></label>
     <label><span data-t="url"></span><input id="url" spellcheck="false" autocomplete="off" maxlength="512"></label>
     <label><span data-t="key"></span><input id="key" type="password" autocomplete="new-password" maxlength="4096"></label>
     <div class="row"><small data-t="storage"></small><div class="grow"></div><button class="quiet" id="forget" data-t="forget"></button></div>
+    </div>
+    <div id="controlsPane" hidden>
+      <label><span data-t="wakeKey"></span><select id="wakeKey"></select></label>
+      <label><span data-t="theme"></span>
+        <select id="theme"><option value="system" data-t="system"></option><option value="light" data-t="light"></option><option value="dark" data-t="dark"></option></select>
+      </label>
+      <label><span data-t="pace"></span>
+        <select id="pace"><option value="750" data-t="quick"></option><option value="1350" data-t="normal"></option><option value="2400" data-t="slow"></option></select>
+      </label>
+      <label><span data-t="speechMode"></span>
+        <select id="speechMode"><option value="dictate" data-t="dictate"></option><option value="session" data-t="session"></option></select>
+      </label>
+      <label><span data-t="prefs"></span><input id="instructions" maxlength="500" autocomplete="off"></label>
+      <small data-t="rulesHint"></small>
+    </div>
     <p id="configMessage" role="status"></p>
-    <div class="row"><button class="quiet" id="reset" data-t="defaults"></button><div class="grow"></div><button class="outline" id="test" data-t="test"></button><button class="primary" id="save" data-t="save"></button></div>
+    <div class="row"><button class="quiet" id="reset" data-t="defaults"></button><div class="grow"></div><button class="outline" id="test" data-t="test"></button><button class="primary" id="save" data-t="save"></button><button class="primary" id="apply" data-t="save" hidden></button></div>
   </dialog>
   <dialog id="review">
     <div class="bar"><h2 id="reviewTitle"></h2><div class="grow"></div><button class="icon close" data-tip="close" data-icon="x"></button></div>
     <p id="explain"></p><div class="summary" id="summary"></div>
     <img id="imageReview" alt="" hidden>
+    <input id="filterTargets" type="search" data-tip="filterTargets" autocomplete="off">
     <div id="toggleRow" class="row"><button id="all" class="quiet" data-t="all"></button><button id="none" class="quiet" data-t="none"></button></div>
     <div id="records"></div>
     <div class="row"><span id="count"></span><div class="grow"></div><button class="outline close" data-t="close"></button><button id="approve" class="primary"></button></div>

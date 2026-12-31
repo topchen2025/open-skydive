@@ -1,13 +1,14 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, session } from "electron"
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, session, shell } from "electron"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { Session } from "../core/session"
 import { Issue } from "../core/intent"
 import { complete } from "../core/providers"
-import type { API } from "../core/types"
+import type { API, Controls } from "../core/types"
 import { Desktop, closeOCR } from "./driver"
 import { Site, siteId } from "./site"
 import { Config } from "./config"
+import { WindowTools } from "./window-tools"
 
 const page = path.resolve(__dirname,"../ui/index.html")
 const driver = new Desktop()
@@ -18,6 +19,26 @@ const workspace = new Session({
 })
 let win: BrowserWindow
 let config: Config
+let layout: WindowTools
+let voice=new AbortController()
+let wakeKey=""
+
+function activate(key:Controls["key"]) {
+  const combo="CommandOrControl+Shift+"+key
+  if (combo===wakeKey) return
+  if (!globalShortcut.register(combo,()=>{
+    show()
+    if (win && !win.isDestroyed()) win.webContents.send("event","quick")
+  })) throw new Issue("hotkey")
+  if (wakeKey) globalShortcut.unregister(wakeKey)
+  wakeKey=combo
+  config.shortcut=(process.platform==="darwin"?"⇧ ⌘ ":"Ctrl Shift ")+key
+}
+
+function mute() {
+  voice.abort()
+  voice=new AbortController()
+}
 
 function register<K extends Exclude<keyof API,"onEvent">>(key:K, fn:(...args:Parameters<API[K]>)=>unknown) {
   ipcMain.handle(key,async(event,...args)=>{
@@ -37,6 +58,12 @@ function handlers() {
     workspace.cancel()
     return config.save(...args)
   })
+  register("customize",options=>{
+    workspace.cancel()
+    const result=config.customize(options,activate)
+    nativeTheme.themeSource=result.controls.theme
+    return result
+  })
   register("test",async()=>{
     const signal=workspace.cancel()
     const result=await complete(config.current,config.secret,
@@ -44,23 +71,55 @@ function handlers() {
     return result ? config.current.name : ""
   })
   register("site",()=>site.open())
+  register("openPrivacy",pane=>{
+    if (process.platform!=="darwin" || (pane!=="screen" && pane!=="control")) throw new Issue("blocked")
+    const section=pane==="screen"?"Privacy_ScreenCapture":"Privacy_Accessibility"
+    return shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?"+section)
+  })
   register("targets",async()=>{
     const items=await driver.targets(workspace.cancel())
     return site.target?[site.target,...items]:items
   })
-  register("capture",id=>workspace.capture(id))
-  register("listen",language=>driver.listen(language,workspace.cancel()))
+  register("capture",id=>{ layout.dismiss(); return workspace.capture(id) })
+  register("observe",token=>workspace.observe(token))
+  register("compact",on=>layout.compact(on===true))
+  register("compactSize",height=>layout.resize(height))
+  register("windowAction",action=>{
+    if (action==="minimize") win.minimize()
+    else if (action==="maximize" && !layout.floating) {
+      if (win.isMaximized()) win.unmaximize()
+      else win.maximize()
+    } else if (action==="close") win.close()
+  })
+  register("countdown",ms=>layout.countdown(ms,workspace.signal))
+  register("annotate",(token,ticket)=>{
+    if (token==="demo" && !ticket) return layout.annotate(async()=>win.getContentBounds(),config.language)
+    const frame=workspace.current(token)
+    const point=ticket ? workspace.marker(ticket) : undefined
+    const id=frame.target.id
+    return layout.annotate(async signal=>id===siteId?site.placement():driver.placement(id,frame.stamp,signal),
+      config.language,point)
+  })
+  register("mute",mute)
+  register("listen",language=>{
+    mute()
+    const signal=voice.signal
+    return driver.listen(language,signal,text=>{
+      if (!signal.aborted && !win.isDestroyed()) win.webContents.send("event","transcript",text)
+    })
+  })
   register("selectPoint",(...args)=>workspace.selectPoint(...args))
   register("plan",query=>workspace.plan(query,config.language,
     (prompt,signal)=>complete(config.current,config.secret,prompt,signal)))
   register("execute",async ticket=>{
+    layout.dismiss()
     const pinned=win.isAlwaysOnTop()
     if (pinned) win.setAlwaysOnTop(false)
-    try { await workspace.execute(ticket) }
+    try { await workspace.execute(ticket); layout.afterAction() }
     finally { if (pinned && !win.isDestroyed()) win.setAlwaysOnTop(true) }
   })
-  register("cancel",clear=>{ workspace.cancel(clear) })
-  register("pin",on=>win.setAlwaysOnTop(on===true))
+  register("cancel",clear=>{ layout.dismiss(); workspace.cancel(clear) })
+  register("pin",on=>{ if (!layout.floating) win.setAlwaysOnTop(on===true) })
 }
 
 function show() {
@@ -74,19 +133,20 @@ function show() {
 function create() {
   const mac=process.platform==="darwin"
   win=new BrowserWindow({
-    width:1160,height:764,minWidth:900,minHeight:644,show:false,
-    title:"Open Skydive",backgroundColor:"#f8f9fc",
-    ...(mac?{titleBarStyle:"hiddenInset" as const,trafficLightPosition:{x:20,y:22}}:{}),
+    width:1160,height:764,minWidth:840,minHeight:600,show:false,
+    title:"Open Skydive",backgroundColor:nativeTheme.shouldUseDarkColors?"#232321":"#edede9",
+    ...(mac?{titleBarStyle:"hiddenInset" as const,trafficLightPosition:{x:20,y:22}}:{titleBarStyle:"hidden" as const}),
     webPreferences:{
       preload:path.join(__dirname,"preload.js"),sandbox:true,nodeIntegration:false,
       contextIsolation:true,webSecurity:true,webviewTag:false,spellcheck:false,devTools:!app.isPackaged
     }
   })
+  layout=new WindowTools(win)
   win.webContents.setWindowOpenHandler(()=>({action:"deny"}))
   win.webContents.on("will-navigate",e=>e.preventDefault())
-  win.webContents.on("render-process-gone",()=>workspace.cancel(true))
+  win.webContents.on("render-process-gone",()=>{mute();layout.dismiss();workspace.cancel(true)})
   win.once("ready-to-show",()=>win.show())
-  win.once("close",()=>{workspace.cancel(true);site.close()})
+  win.once("close",()=>{mute();layout.dismiss();workspace.cancel(true);site.close()})
   void win.loadFile(page)
 }
 
@@ -105,9 +165,16 @@ else {
     ]))
     else Menu.setApplicationMenu(null)
     config = new Config()
-    if (globalShortcut.register("CommandOrControl+Shift+Space",show))
-      config.shortcut=process.platform==="darwin" ? "⇧ ⌘ Space" : "Ctrl Shift Space"
-    site=new Site(()=>{show();win.webContents.send("event","browser")},()=>config.language)
+    try { activate(config.controls.key) } catch { config.shortcut="" }
+    nativeTheme.themeSource=config.controls.theme
+    if (globalShortcut.register("CommandOrControl+Shift+.",()=>{
+      if (!win || win.isDestroyed()) return
+      mute()
+      layout.dismiss()
+      workspace.cancel()
+      win.webContents.send("event","stop")
+    })) config.interrupt=process.platform==="darwin"?"⇧ ⌘ .":"Ctrl Shift ."
+    site=new Site(existing=>{show();win.webContents.send("event",existing?"existing":"browser")},()=>config.language)
     handlers()
     create()
   }).catch(()=>{

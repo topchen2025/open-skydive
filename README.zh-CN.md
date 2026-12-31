@@ -1,87 +1,97 @@
 <div align="center">
-  <img src="assets/icon.png" width="80" alt="">
+  <img src="assets/icon.png" width="72" alt="">
   <h1>Open Skydive</h1>
-  <p><b>告诉电脑你想点哪里，确认后再执行。</b></p>
-  <p>用中文或英文操作网页和桌面窗口，支持 Windows 和 macOS。</p>
-  <p><a href="https://github.com/topchen2025/open-skydive/releases/latest"><b>下载安装包</b></a> · <a href="README.md">English</a> · <a href="#如何接入模型">选择模型</a> · <a href="#从源码运行">从源码运行</a> · <a href="LICENSE">MIT</a></p>
+  <p>用语音或文字操作已经打开的网页和桌面应用。</p>
+  <p><a href="README.md">English</a> · <a href="#下载">下载</a> · <a href="assets/web-demo.gif">看网页操作实录</a> · <a href="#接入模型">接入模型</a> · <a href="LICENSE">MIT</a></p>
 </div>
 
-![离线旅行计划演示，收藏行程按钮已被标记，等待用户确认](assets/demo-zh.png)
+![离线旅行计划演示。橙色指针标出了收藏按钮，右侧显示收藏和添加备注两步。](assets/demo-zh.png)
 
-**想操作已登录的网站或业务系统？** 直接点顶部「操作已打开的窗口」，选择平时使用的浏览器或应用。保留原来的登录状态和标签页。使用离线指令无需密钥、插件或额外运行环境。
+**网站或业务系统已经登录了？** 点顶部「选择已有窗口」，选中你常用的浏览器或桌面应用。指令会作用在这个窗口里，保留当前标签页和登录状态。离线操作不用装浏览器扩展，也不用填 API 密钥。
 
-打开应用，点一次「试一下」，看示例里的行程被收藏。再打开一个真实网站，输入「查找 下载」，看看它会把指针放在哪里。
+## 下载
 
-- **无需账号即可体验。** 离线查找、点击、滚动和输入都不需要 API 密钥。内置演示不要求录屏或辅助功能权限。
-- **纯文本模型也能看懂界面。** 本机把按钮和文字转成编号列表。你可以取消勾选敏感信息，再把选中的文字发给模型。
-- **模型自己选。** 支持国内外云服务、本地 Ollama 和 LM Studio，以及兼容 OpenAI 的接口。
-- **每次确认一步。** 先看高亮位置或待输入的完整文字，再决定是否执行。可在助手窗口按 `Esc` 取消待执行操作。
-
-## 安装
-
-在 [Releases](https://github.com/topchen2025/open-skydive/releases) 下载对应的预览版，打开前可使用同一发布页的 `SHA256SUMS` 核对文件。
-
-| 系统 | 安装包后缀 | 使用方式 |
-| --- | --- | --- |
-| Windows 11 x64 | `win-x64.exe` | 按安装向导操作，已包含运行时和简体中文、英文识别数据 |
-| 苹果芯片 Mac，macOS 14 及以上 | `mac-arm64.dmg` | 打开镜像，拖入「应用程序」 |
-| Intel Mac，macOS 14 及以上 | `mac-x64.dmg` | 使用 Intel 版本镜像 |
-
-Windows 预览包未签名，Mac 预览包使用临时签名，未经 Apple 公证。系统可能提示风险或阻止运行。也可以选择[从源码运行](#从源码运行)。
-
-## 用三种方式上手
-
-**体验示例**　点「试一下」收藏示例行程。输入 `输入 预订渡船`，确认后会更新示例备注。点击刷新可重置演示。
-
-**新建独立浏览窗口**　点击地球图标，输入 HTTPS 地址，打开后点「使用此页面」。例如在 Python 官网输入 `点击 Downloads`。填写表单时先点输入框，等画面更新后再使用 `输入 京都`。翻页后再次点「使用此页面」。内置浏览器直接识别可见按钮、链接和标题，无需桌面录屏权限。它使用独立登录状态，关闭窗口后清除。
-
-**操作已有窗口**　点顶部「操作已打开的窗口」，选择可见的桌面窗口，或已登录的 Chrome、Edge、Safari 等浏览器窗口。应用只截取所选窗口并在本地识别文字，每次操作后更新一次画面。遇到没有文字的图标，可直接在预览图中点选位置，核对后再确认。点识别框图标查看编号，遇到同名按钮时可直接输入 `点击 #4`。Mac 截取桌面窗口需要录屏权限，操作需要辅助功能权限。Windows 无法操作权限更高的窗口。
-
-| 直接输入 | 作用 |
+| Open Skydive 0.2.0 | 安装方法 |
 | --- | --- |
-| `查找 设置` | 标记文字位置 |
-| `点击 #3` | 预览并点击第 3 个目标 |
-| `向下滚动` | 向下滚动一次 |
-| `输入 六点见` | 向当前输入框写入单行文字 |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-win-x64.exe) | 按向导安装到当前用户，已包含运行时及简体中文、英文识别数据 |
+| [Mac · 苹果芯片](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-mac-arm64.dmg) | macOS 14 及以上，打开镜像后拖入「应用程序」 |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-mac-x64.dmg) | macOS 14 及以上，使用 Intel 版本镜像 |
 
-在快捷键未被占用的情况下，Mac 使用 **Shift + Command + 空格**，Windows 使用 **Ctrl + Shift + 空格** 唤回助手。点击麦克风可使用系统的本地语音识别，核对转写结果后按回车。没有麦克风也可以打字。
+这是预览版。Windows 安装包未签名，Mac 版使用临时签名，未经 Apple 公证。系统可能提示风险或阻止启动。可用[发布页的 SHA256SUMS](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.0) 核对文件，也可以[从源码运行](#从源码运行)。
 
-## 如何接入模型
+## 第一次使用
 
-点击齿轮，选择服务商，核对地址、模型名称或推理接入点 ID，填入密钥后点「保存并测试」。测试只发送一条简短消息，不附带截图。选择真实窗口或网页后，可把「离线指令」切换到「文字」或「图像」，每次请求均可预览。
+打开应用，点「运行示例」。左侧会收藏科莫湖行程，再添上一条「记得买船票」的备注。点刷新可以重来。示例完全离线，无需录屏权限。
 
-| 类别 | 预设 |
+想试一个真实网站，点「新建网页」，输入 `wikipedia.org`，打开后点右上角「使用此页面」。保留网站原来的英文搜索选项，在助手里输入下面这句话。
+
+> 点一下搜索框，输入 Varenna，再点击 Search
+
+核对橙色标记，逐步确认。若能看到「连续执行后续离线步骤」，也可以先勾选，再确认第一步。
+
+<details>
+<summary>展开查看实际搜索过程</summary>
+
+![识别维基百科搜索框，输入 Varenna，点击 Search 并显示结果](assets/web-demo.gif)
+
+画面来自两次相同的实际搜索，缩短了等待时间。[素材来源](#项目与素材)
+
+</details>
+
+「新建网页」使用独立的浏览窗口，关闭后会清除这次登录状态。要使用原来的 Chrome、Edge、Safari 或已登录的桌面系统，点「选择已有窗口」。请先还原最小化的窗口。Mac 首次使用时需要允许录屏和辅助功能，Windows 只能操作权限级别相容的窗口。
+
+| 说出来或直接输入 | 效果 |
 | --- | --- |
-| 国内模型及平台 | DeepSeek、通义千问、豆包、智谱 GLM、Kimi、MiniMax、腾讯混元、百度千帆、硅基流动 |
-| 海外模型及平台 | OpenAI、Claude、Gemini、Mistral、OpenRouter |
-| 本地及自定义 | Ollama、LM Studio、兼容 OpenAI Chat Completions 的服务 |
+| `查找下载` | 预览文字位置，确认后在屏幕上标出 |
+| `点击 #3` | 按编号预览点击目标 |
+| `向下滚动两次` | 分两步向下滚动 |
+| `点击目的地，然后输入京都，再点击搜索` | 找到输入框、填入文字，再定位搜索按钮 |
+| `Fill Destination with Kyoto, then click Search` | 在英文界面完成相同操作 |
 
-预设模型名可以修改。请按所在地区和账号实际开通情况填写，豆包等平台可填推理接入点 ID。图像模式需要模型支持图片。服务商的额度、价格与识别能力各不相同，项目不提供共享密钥或托管推理。
+没有文字的图标，可以直接在预览图里点选。打开「文字和控件」能按名称和编号筛选。遇到同名按钮，可以从候选项里选一个，先看它在画面上的位置。要输入的文字本身包含指令时，用引号括起来，例如 `输入「等通知，再点击保存」`。输入需要光标位于可编辑的非密码框中。
 
-本地部署时先启动模型服务，选择 Ollama（`http://127.0.0.1:11434/v1`）或 LM Studio（`http://127.0.0.1:1234/v1`），填写实际加载的模型名称。外部模型地址须使用 HTTPS。
+### 在其他应用里使用
 
-## 哪些内容会发给模型
+- **悬浮窗**　选好窗口后，用 Mac 的 **Shift + Command + 空格** 或 Windows 的 **Ctrl + Shift + 空格** 唤出指令条。在「设置 → 操作习惯」里可以更换快捷键、外观和连续操作间隔。
+- **跟随与标注**　开启「跟随」后，应用会在空闲时定期更新选中窗口的画面，预览操作时暂停。点画笔可以临时画箭头、方框、手写或加文字，按 `Esc` 退出。
+- **本机听写**　点麦克风说一条指令，核对文字后按回车。也可以选最长 90 秒的连续听写，依次预览离线指令。说「停止」可取消，点击确认会结束收音。需允许麦克风并安装系统支持的本地语音包。
+- **停止**　快捷键可用时，Mac 按 **Shift + Command + .**，Windows 按 **Ctrl + Shift + .**。在助手内也可按 `Esc` 取消待执行操作。已经发出的点击或输入无法靠停止撤回。
 
-| 模式 | 发送内容 |
+一条离线指令最多八步，每一步都重新获取画面。只有全局停止快捷键可用时，主窗口才提供连续执行。可连续执行的范围包括指向、滚动、点击后的短文本输入，以及名称完全匹配的搜索、下一页等少数控件。移动鼠标可在下一个自动步骤前暂停。请先核对操作环境，按钮的名称无法保证点击结果。
+
+## 接入模型
+
+需要总结页面、解释操作或判断下一步时，打开「设置 → 模型服务」。选服务商，核对地址和模型名称，按需填写密钥，然后点「保存并测试」。测试只发一条短消息。选择真实窗口或网页后，把「离线指令」切换为「文字」或「图像」，每次请求都能查看发送内容。
+
+| 类型 | 服务预设 |
+| --- | --- |
+| 国内 | DeepSeek、通义千问、豆包、智谱 GLM、Kimi、MiniMax、腾讯混元、百度千帆、硅基流动 |
+| 海外 | OpenAI、Anthropic Claude、Google Gemini、Mistral、OpenRouter |
+| 本地与自定义 | Ollama、LM Studio、兼容 OpenAI Chat Completions 的服务 |
+
+使用 Ollama（`http://127.0.0.1:11434/v1`）或 LM Studio（`http://127.0.0.1:1234/v1`）时，先启动本地服务，再填写实际加载的模型名称。外部接口需要 HTTPS。云端模型名称可以修改，请按账号和地区填写可用的模型或推理接入点 ID。图像模式需要支持视觉的模型。项目不提供共享密钥或推理额度。
+
+## 哪些内容会发出去
+
+| 模式 | 发给所选模型的内容 |
 | --- | --- |
 | 离线指令 | 不向模型发送内容 |
-| 文字 | 用户指令、勾选的文字及编号、操作格式说明 |
-| 图像 | 用户指令、可见文字、完整预览图、操作格式说明 |
+| 文字 | 指令、已勾选的文字、控件类型及编号 |
+| 图像 | 指令、全部识别结果、完整预览图 |
 
-网页本身仍会产生正常的网络请求。模型请求直接发往配置的地址。密钥使用 Electron safeStorage 在本机加密保存，修改地址会清除旧密钥。应用没有统计埋点、托管中转、后台持续截屏或截图历史。请在发送前检查画面，避免提交敏感数据。
+模型请求还包含操作格式说明和你填写的个人偏好。点「继续刚才的任务」会带上此前的操作类型和当前画面信息。每次请求和模型建议的动作都由你确认。模型可以回答、标记位置、建议点击或滚动、拟出一行文字，不能执行脚本。程序会在执行前再检查一次窗口和位置，仍有可能漏掉变化。
 
-模型一次只能建议回答、标记、点击、滚动或输入中的一项。真正执行前，程序会复核网页和目标位置，桌面模式还会比较最新截图。检查仍可能漏掉变化。点击可能直接提交表单或产生费用，请自行处理敏感步骤。
+密钥在本机通过 Electron safeStorage 加密保存，修改服务地址会清除旧密钥。个人偏好以明文保存在本机。「最近的指令」只在本次会话内保留，跳过文本输入和模型请求，清除会话或退出即可清空。应用不设统计埋点，不保存截图历史。网页本身仍会正常访问网络。
 
-### 当前边界
+请在发送前检查内容。内置浏览器提取控件名称时跳过输入框的值，**截图和桌面文字识别仍可能包含画面上的个人信息**。密码、敏感资料、付款和最终提交请亲自处理。
 
-- 采用前台分步操作，不支持后台无人值守、连续语音监听或自动提交表单。
-- 内置浏览器支持常规 HTTPS 网站和本机回环开发地址。跨域内嵌页面、复杂画布、下载、弹窗和部分登录流程可能需要使用常用浏览器。网页文字列表会排除输入框值，**图像模式仍可能包含画面上的敏感内容**。
-- 桌面文字识别可能遗漏图标、受保护内容或特殊字体。请先还原最小化窗口。预览超过两分钟需要刷新。输入文字需要目标软件提供兼容的可编辑控件。
-- 语音需要系统已安装对应语言、允许使用麦克风。Mac 还需要支持本地语音识别。不同硬件、应用和模型下的效果可能不同。
+### 当前限制
+
+应用按选定的前台窗口工作，跟随使用定时截图，暂不支持实时视频通话或跨应用无人值守操作。文字识别可能遗漏受保护窗口、特殊字体和图标。预览超过两分钟需要刷新。内置浏览器支持 HTTPS 和本机回环开发地址。遇到下载、弹窗、复杂画布、跨域内嵌页面或特殊登录流程，建议使用自己的浏览器。
 
 ## 从源码运行
 
-准备 Node.js 24 和 npm。Mac 需要 Xcode 命令行工具，Windows 需要 .NET 10 SDK。请在对应系统上执行。
+准备 Node.js 24 和 npm。Mac 需要 Xcode 命令行工具，Windows 需要 .NET 10 SDK。
 
 ```sh
 git clone https://github.com/topchen2025/open-skydive.git
@@ -91,8 +101,14 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` 会启动应用和本地测试网站。`npm run package` 会在 `artifacts/` 生成安装包。Windows 原生组件构建后，还可以运行 `node tests/windows.cjs` 验证独立测试窗口。Mac 构建原生组件后可选运行 `node tests/mac-browser.cjs`，使用独立 Chrome 窗口和本机测试页验证输入，需允许自动化、录屏和辅助功能权限。[手动构建工作流](.github/workflows/build.yml) 可验证双平台并发布安装包。
+`npm run test:desktop` 启动桌面界面和本机测试网站。`npm run package` 在 `artifacts/` 中生成安装包。构建原生组件后，Windows 可运行 `node tests/windows.cjs` 验证独立桌面表单和 Chrome。Mac 可运行 `node tests/mac-browser.cjs`，使用临时 Chrome 窗口测试，需要自动化、录屏和辅助功能权限。[手动构建工作流](.github/workflows/build.yml) 在发布前验证两个系统。
 
-欢迎提交改进。遇到问题，可以在 [Issues](https://github.com/topchen2025/open-skydive/issues/new) 提供系统版本、应用版本、模型名称和最短复现步骤。请隐去个人信息，不要附上密钥。
+欢迎通过 [Issues](https://github.com/topchen2025/open-skydive/issues/new) 反馈，写明应用版本、系统版本、最短复现步骤和预期结果。涉及模型时请附上服务商及模型名称，隐去密钥、私人内容和身份信息。
 
-项目采用 MIT 许可，灵感来自 [Skydive](https://learn.chatgpt.com/docs/features/skydive)，由社区独立实现，与 OpenAI 无隶属关系。使用 Electron、Apple Vision、Windows UI Automation 和 [Tesseract.js](https://github.com/naptha/tesseract.js)。示例插画和界面均为本项目原创。
+## 项目与素材
+
+本项目采用 [MIT 许可](LICENSE)，灵感来自 [Skydive](https://learn.chatgpt.com/docs/features/skydive)，独立开发，与 OpenAI 无隶属关系。使用 Electron、Apple Vision、Windows UI Automation 和 [Tesseract.js](https://github.com/naptha/tesseract.js)。
+
+旅行示例采用 CC0 照片，包括 [DD991 拍摄的瓦伦纳](https://commons.wikimedia.org/wiki/File:Varenna_20260811.jpg) 和 Oursana 拍摄的[小船](https://commons.wikimedia.org/wiki/File:Lake_Como_in_Varenna_2016_6.jpg)与[湖面](https://commons.wikimedia.org/wiki/File:Lake_Como_in_Varenna_2016_7.jpg)。
+
+搜索动图引用了[维基百科贡献者](https://en.wikipedia.org/w/index.php?title=Varenna&action=history)编写的 [Varenna](https://en.wikipedia.org/wiki/Varenna) 条目、[AronMSzabo 拍摄的圣乔治广场](https://commons.wikimedia.org/wiki/File:Piazza_San_Giorgio,_Varenna,_Italia.jpg)和 DD991 的照片。动图按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 分享。[地图由 TUBS 制作](https://commons.wikimedia.org/wiki/File:Italy_provincial_location_map_2016.svg)，采用 [CC BY-SA 3.0 DE](https://creativecommons.org/licenses/by-sa/3.0/de/)。维基媒体商标归相应权利人所有。

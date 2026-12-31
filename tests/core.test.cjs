@@ -185,3 +185,92 @@ test("Manual target previews must belong to the active window and still require 
   assert.equal(calls[0].y,0.25)
   await assert.rejects(worker.execute(preview.ticket),/refresh/)
 })
+const {splitCommands,canAdvance}=require("../dist/core/routine")
+test("Local routines parse Chinese, English and quoted text without running data as commands",()=>{
+  assert.deepEqual(splitCommands("先点击目的地，然后输入京都，再点击搜索"),["点击目的地","输入京都","点击搜索"])
+  assert.deepEqual(splitCommands("请帮我在目的地输入京都，再点击搜索"),["点击 目的地","输入 京都","点击搜索"])
+  assert.deepEqual(splitCommands("Fill Destination with Kyoto, then click Search"),["Click Destination","Type Kyoto","click Search"])
+  assert.deepEqual(splitCommands("Click Note → Type “Buy milk, then click Save”"),["Click Note","Type “Buy milk, then click Save”"])
+  assert.equal(localIntent("Type “Buy milk, then click Save”",[],"en").text,"Buy milk, then click Save")
+  assert.deepEqual(splitCommands("往上滚动三次"),Array(3).fill("往上滚动"))
+  assert.throws(()=>splitCommands("向下滚动八次，然后点击保存"),/tooMany/)
+  assert.throws(()=>splitCommands("Type hello\nworld"),/badText/)
+  assert.equal(localIntent("点击 个人中心按钮",labels,"zh").label,2)
+  assert.equal(localIntent("Click Issues",[{...labels[0],text:"◎ Issues"},{...labels[1],text:"All issues"}],"en").label,1)
+})
+test("Subsequent clicks require a full, low-impact label match",()=>{
+  const click={kind:"click",label:1}
+  const fields=[{...labels[0],text:"Search"}]
+  assert.equal(canAdvance(click,"Click Search",fields,"type"),true)
+  assert.equal(canAdvance(click,"Click #1",fields,"type"),false)
+  assert.equal(canAdvance(click,"Click Sea",fields,"type"),false)
+  for(const text of ["Delete","Order","Sign in","Send","发送","购买","删除记录","确认付款","Search and submit"]) {
+    assert.equal(canAdvance(click,"click "+text,[{...fields[0],text}],"type"),false)
+  }
+  assert.equal(canAdvance({kind:"type",text:"Ferry"},"",[],"click"),true)
+  assert.equal(canAdvance({kind:"type",text:"Ferry"},"",[],"scroll"),false)
+  assert.equal(canAdvance({kind:"type",text:"验证码 123"},"",[],"click"),false)
+})
+test("A command preempts a pending live refresh and cannot lose its reviewed frame",async()=>{
+  let release
+  let times=0
+  const session=new Session({
+    capture:async()=>++times===1?frame:new Promise(resolve=>{release=resolve}),
+    act:async()=>{}
+  },()=>2000)
+  await session.capture("1:1")
+  const update=session.observe(frame.token)
+  const plan=await session.plan({...query,sharing:"local"},"en",click)
+  release({...frame,token:"next"})
+  await assert.rejects(update,{name:"AbortError"})
+  assert.deepEqual(session.marker(plan.ticket),{x:plan.x,y:plan.y})
+  assert.throws(()=>session.marker("wrong"),/refresh/)
+  await assert.rejects(session.observe(frame.token),/refresh/)
+  await session.execute(plan.ticket)
+  assert.throws(()=>session.current(frame.token),/refresh/)
+})
+test("Resume shares only action kinds and explicitly reviewed preferences",async()=>{
+  const {worker}=session()
+  await worker.capture("1:1")
+  await worker.plan({...query,instruction:"Continue",completed:["click","type"],preferences:"Keep it brief"},"en",async prompt=>{
+    const body=JSON.parse(prompt.user)
+    assert.deepEqual(body.completed,["click","type"])
+    assert.equal(body.preferences,"Keep it brief")
+    return '{"kind":"answer","message":"done"}'
+  })
+  await assert.rejects(worker.plan({...query,completed:["private text"]},"en",click),/badText/)
+  await assert.rejects(worker.plan({...query,preferences:"bad\ninput"},"en",click),/badText/)
+})
+test("Combine visible controls with OCR without conflating separate buttons",()=>{
+  const {mergeLabels}=require("../dist/core/intent")
+  const search={text:"Search",x:.1,y:.4,w:.12,h:.06,role:"button"}
+  const other={...search,x:.7}
+  const words=[
+    {...search,text:"◎ Search",x:.11,y:.41,w:.08,h:.03,role:undefined},
+    {...other,text:"Search",x:.71,w:.08,h:.03,role:undefined},
+    {text:"Guide",x:.1,y:.02,w:.2,h:.05}
+  ]
+  const result=mergeLabels(words,[search,search,other,{...search,y:1.5},{...other,role:"secret"}])
+  assert.deepEqual(result.map(i=>[i.id,i.text]),[[1,"Guide"],[2,"Search"],[3,"Search"]])
+  assert.equal(result[1].role,"button")
+  assert.equal(localIntent("Click Search",result,"en").kind,"answer")
+  assert.equal(localIntent("Click #3",result,"en").label,3)
+  assert.deepEqual(mergeLabels(words,null),cleanLabels(words))
+})
+test("A spoken field description prefers an input and keeps ambiguous choices local",()=>{
+  const controls=[
+    {...labels[0],text:"Search",role:"button"},
+    {...labels[1],text:"Search field",role:"input"},
+    {...labels[2],text:"Destination",role:"input"}
+  ]
+  for (const command of ["Click the search box.","Click on the search bar","点一下搜索框","查找搜索栏"]) {
+    assert.equal(localIntent(command,controls,"en").label,2)
+  }
+  assert.equal(localIntent("Click Search",controls,"en").label,1)
+  assert.equal(localIntent("Click the Destination field",controls,"en").label,3)
+  const choice=localIntent("点击输入框",controls,"zh")
+  assert.equal(choice.kind,"answer")
+  assert.deepEqual(choice.options,{kind:"click",labels:[2,3]})
+  assert.equal(localIntent("Find Text field",controls,"en").options.kind,"point")
+  assert.equal(parseIntent(JSON.stringify(choice),controls,"text").options,undefined)
+})

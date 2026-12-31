@@ -13,6 +13,8 @@ files:
   - dist/ui/style.css
   - dist/ui/browser.*
   - dist/ui/*.svg
+  - dist/ui/*.jpg
+  - dist/ui/annotation.*
   - LICENSE
   - "!node_modules/@tesseract.js-data/**"
   - "!node_modules/tesseract.js/dist/**"

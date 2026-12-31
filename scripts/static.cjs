@@ -1,7 +1,7 @@
 const fs = require("node:fs")
 const esbuild = require("esbuild")
 fs.mkdirSync("dist/ui",{recursive:true})
-for(const file of ["index.html","browser.html","browser.js","style.css","lake.svg","mark.svg"])
+for(const file of ["index.html","browser.html","browser.js","annotation.html","annotation.js","style.css","lake.svg","mark.svg","varenna.jpg","como.jpg","ferry.jpg"])
   fs.copyFileSync("src/ui/"+file,"dist/ui/"+file)
 esbuild.buildSync({
   entryPoints:["src/ui/main.ts"],outfile:"dist/ui/app.js",

@@ -72,7 +72,47 @@ static class Bridge
         return list;
     }
 
-    static object Capture(Window win) {
+    // Only walk the selected window. UI Automation can name a visible
+    // toolbar icon even when no text was painted at its position.
+    static List<object> Controls(Window win) {
+        var list=new List<object>();
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        try {
+            var walker=TreeWalker.ControlViewWalker;
+            var pending=new Queue<AutomationElement>();
+            pending.Enqueue(AutomationElement.FromHandle(win.handle));
+            int budget=520;
+            while (pending.Count>0 && list.Count<130 && budget>0 && clock.ElapsedMilliseconds<430) {
+                var parent=pending.Dequeue();
+                var child=walker.GetFirstChild(parent);
+                while (child!=null && budget-->0 && clock.ElapsedMilliseconds<430) {
+                    var info=child.Current;
+                    var type=info.ControlType;
+                    string role=type==ControlType.Hyperlink?"link":type==ControlType.Button?"button":
+                        type==ControlType.CheckBox?"checkbox":type==ControlType.RadioButton?"option":
+                        type==ControlType.Edit?"input":type==ControlType.TabItem?"tab":"";
+                    if (role!="") {
+                        var b=info.BoundingRectangle;
+                        if (!info.IsOffscreen && !info.IsPassword && info.IsEnabled &&
+                            b.Width>=7 && b.Height>=7 && b.Height<win.rect.Height*0.55 &&
+                            b.Width*b.Height<win.rect.Width*win.rect.Height*0.2 &&
+                            b.Left>=win.rect.Left && b.Right<=win.rect.Right &&
+                            b.Top>=win.rect.Top && b.Bottom<=win.rect.Bottom) {
+                            string name=info.Name;
+                            if (!string.IsNullOrWhiteSpace(name) && name.Length<145 && !name.Any(char.IsControl)) {
+                                list.Add(new {role,text=name,x=(b.Left-win.rect.Left)/win.rect.Width,
+                                    y=(b.Top-win.rect.Top)/win.rect.Height,w=b.Width/win.rect.Width,h=b.Height/win.rect.Height});
+                            }
+                        }
+                    } else if (type!=ControlType.Image && type!=ControlType.Text && !info.IsPassword) pending.Enqueue(child);
+                    child=walker.GetNextSibling(child);
+                }
+            }
+        } catch { /* A window can change while enumerating. OCR remains available. */ }
+        return list;
+    }
+
+    static object Capture(Window win,bool check) {
         int width = win.rect.Width, height = win.rect.Height;
         if ((long)width*height>48_000_000) throw new Reject("captureFailed");
         using var full = new Bitmap(width,height,PixelFormat.Format24bppRgb);
@@ -90,7 +130,7 @@ static class Bridge
         using var p = new EncoderParameters(1);
         p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,90L);
         bitmap.Save(stream,encoder,p);
-        return new {win.stamp,width=bitmap.Width,height=bitmap.Height,image=Convert.ToBase64String(stream.ToArray())};
+        return new {win.stamp,win.name,controls=check?null:Controls(win),width=bitmap.Width,height=bitmap.Height,image=Convert.ToBase64String(stream.ToArray())};
     }
 
     static object Voice(string? language) {
@@ -100,11 +140,18 @@ static class Bridge
             if (info==null) throw new Reject("noVoice");
             using var engine = new SpeechRecognitionEngine(info);
             engine.LoadGrammar(new DictationGrammar());
+            engine.SpeechHypothesized += (_,e) => {
+                var text=e.Result.Text;
+                if (!string.IsNullOrWhiteSpace(text))
+                    Console.WriteLine(JsonSerializer.Serialize(new { partial=text }));
+            };
+            engine.EndSilenceTimeout=TimeSpan.FromMilliseconds(950);
             engine.SetInputToDefaultAudioDevice();
-            var result = engine.Recognize(TimeSpan.FromSeconds(7));
+            var result = engine.Recognize(TimeSpan.FromSeconds(14));
             if (result==null || result.Text.Length==0) throw new Reject("noVoice");
             return new {text=result.Text};
-        } catch (UnauthorizedAccessException) { throw new Reject("micPermission"); }
+        } catch (Reject) { throw; }
+          catch (UnauthorizedAccessException) { throw new Reject("micPermission"); }
           catch { throw new Reject("noVoice"); }
     }
 
@@ -179,8 +226,14 @@ static class Bridge
                 if (req.op=="list") result=new {targets=windows.Select(w=>new {w.id,w.name})};
                 else {
                     var win = windows.FirstOrDefault(w=>w.id==req.id) ?? throw new Reject("refresh");
-                    if (req.op=="capture" || req.op=="check") result=Capture(win);
-                    else { Act(win,req); result=new {ok=true}; }
+                    if (req.op=="capture" || req.op=="check") result=Capture(win,req.op=="check");
+                    else if (req.op=="locate") {
+                        if (req.stamp!=win.stamp) throw new Reject("refresh");
+                        SetForegroundWindow(win.handle);
+                        System.Threading.Thread.Sleep(200);
+                        if (GetForegroundWindow()!=win.handle || !Windows(req.host).Contains(win)) throw new Reject("refresh");
+                        result=new {x=win.rect.Left,y=win.rect.Top,width=win.rect.Width,height=win.rect.Height};
+                    } else { Act(win,req); result=new {ok=true}; }
                 }
             }
         } catch (Reject e) { result=new {error=e.Message}; }

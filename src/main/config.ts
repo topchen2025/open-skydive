@@ -2,10 +2,11 @@ import { app, safeStorage } from "electron"
 import fs from "node:fs"
 import path from "node:path"
 import { providers, validate } from "../core/providers"
-import { Issue } from "../core/intent"
-import type { Language, Profile, Settings } from "../core/types"
+import { Issue, validText } from "../core/intent"
+import type { Controls, Language, Profile, Settings } from "../core/types"
 
-type Store = { language:Language, active:string, profiles:Profile[], secrets:Record<string,string> }
+const defaults:Controls={key:"Space",pace:1350,instructions:"",voice:"dictate",theme:"system"}
+type Store = { controls?:Controls, language:Language, active:string, profiles:Profile[], secrets:Record<string,string> }
 
 export class Config {
   private file = path.join(app.getPath("userData"),"profiles.json")
@@ -15,6 +16,7 @@ export class Config {
     profiles:[],secrets:{}
   }
   shortcut = ""
+  interrupt = ""
 
   constructor() {
     if (fs.existsSync(this.file)) {
@@ -30,6 +32,26 @@ export class Config {
     return validate(this.data.profiles.find(p=>p.id===id) ?? providers.find(p=>p.id===id)!)
   }
 
+  get controls() { return this.data.controls??defaults }
+
+  private store(next:Store) {
+    fs.writeFileSync(this.file+".tmp",JSON.stringify(next),{mode:0o600})
+    fs.renameSync(this.file+".tmp",this.file)
+    this.data=next
+    return this.read()
+  }
+
+  customize(options:Controls, activate:(key:Controls["key"])=>void) {
+    const {key,pace,instructions,voice,theme}=options
+    if (!["Space","K","J"].includes(key) || ![750,1350,2400].includes(pace) ||
+        !["dictate","session"].includes(voice) || !["light","dark","system"].includes(theme) ||
+        (instructions!=="" && !validText(instructions))) throw new Issue("badProfile")
+    const previous=this.controls.key
+    if (key!==previous || this.shortcut) activate(key)
+    try { return this.store({...this.data,controls:{key,pace,instructions,voice,theme}}) }
+    catch (err) { if (key!==previous) activate(previous);throw err }
+  }
+
   get language() { return this.data.language }
 
   get secret() {
@@ -41,8 +63,8 @@ export class Config {
 
   read():Settings {
     return {
-      language:this.language, active:this.data.active, providers, profiles:this.data.profiles,
-      saved:Object.keys(this.data.secrets), shortcut:this.shortcut,
+      controls:this.controls,language:this.language, active:this.data.active, providers, profiles:this.data.profiles,
+      saved:Object.keys(this.data.secrets), shortcut:this.shortcut, interrupt:this.interrupt,
       platform:process.platform, version:app.getVersion()
     }
   }
@@ -62,12 +84,9 @@ export class Config {
       } catch { throw new Issue("storage") }
     }
     const next:Store = {
-      language, active:id, secrets,
+      controls:this.controls,language, active:id, secrets,
       profiles:[...this.data.profiles.filter(p=>p.id!==id),{id,model,endpoint}]
     }
-    fs.writeFileSync(this.file+".tmp",JSON.stringify(next),{mode:0o600})
-    fs.renameSync(this.file+".tmp",this.file)
-    this.data = next
-    return this.read()
+    return this.store(next)
   }
 }

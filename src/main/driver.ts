@@ -1,15 +1,15 @@
-import { app, nativeImage } from "electron"
+import { app, nativeImage, screen } from "electron"
 import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import path from "node:path"
 import type { Worker } from "tesseract.js"
-import { cleanLabels, Issue } from "../core/intent"
+import { mergeLabels, Issue } from "../core/intent"
 import { unchanged } from "../core/guard"
 import type { Driver } from "../core/session"
 import type { Language, Target } from "../core/types"
 
 const windows = process.platform === "win32"
-function call(op:string, args:Record<string,unknown>, signal:AbortSignal):Promise<any> {
+function call(op:string, args:Record<string,unknown>, signal:AbortSignal, partial?:(text:string)=>void):Promise<any> {
   const root = app.isPackaged ? process.resourcesPath : path.resolve(__dirname,"../../native/bin")
   const bin = path.join(root,windows?"windows/Bridge.exe":"bridge")
   return new Promise((resolve,reject)=>{
@@ -18,11 +18,25 @@ function call(op:string, args:Record<string,unknown>, signal:AbortSignal):Promis
     },(error,output)=>{
       if (error) return reject(new Issue(signal.aborted?"cancelled":"native"))
       try {
-        const result = JSON.parse(output)
+        const result = JSON.parse(partial?output.trim().split("\n").at(-1)!:output)
         if (result.error) reject(new Issue(result.error))
         else resolve(result)
       } catch { reject(new Issue("native")) }
     })
+    if (partial && child.stdout) {
+      let pending=""
+      child.stdout.setEncoding("utf8")
+      child.stdout.on("data",(chunk:string)=>{
+        const lines=(pending+chunk).split("\n")
+        pending=lines.pop()!
+        for (const line of lines) {
+          try {
+            const item=JSON.parse(line)
+            if (typeof item.partial==="string") partial(item.partial.slice(0,500))
+          } catch { /* Only complete progress messages are displayed. */ }
+        }
+      })
+    }
     child.stdin?.on("error",()=>{})
     child.stdin?.end(JSON.stringify({...args,op,host:process.pid}))
   })
@@ -72,19 +86,26 @@ export class Desktop implements Driver {
     return this.available
   }
 
-  async listen(language:Language,signal:AbortSignal):Promise<string> {
-    const result = await call("voice",{language},signal)
+  async listen(language:Language,signal:AbortSignal,partial:(text:string)=>void):Promise<string> {
+    const result = await call("voice",{language},signal,partial)
     return result.text
   }
 
   async capture(id:string,signal:AbortSignal) {
     const target = this.available.find(item=>item.id===id)
     if (!target) throw new Issue("refresh")
-    const {image,width,height,stamp,labels} = await call("capture",{id},signal)
+    const {image,width,height,stamp,labels,name,controls} = await call("capture",{id},signal)
     const grid = pixels(image)
     if (!grid.some((v,i)=>i%4!==3 && v>16)) throw new Issue("captureFailed")
     const items = windows ? await recognize(image,width,height,signal) : labels
-    return {target,image,width,height,stamp,labels:cleanLabels(items),token:randomUUID(),time:Date.now()}
+    // A tab can navigate without changing the native window ID.
+    const current=name?{id,name}:target
+    return {target:current,image,width,height,stamp,labels:mergeLabels(items,controls),token:randomUUID(),time:Date.now()}
+  }
+
+  async placement(id:string,stamp:string,signal:AbortSignal) {
+    const rect=await call("locate",{id,stamp},signal)
+    return windows?screen.screenToDipRect(null,rect):rect
   }
 
   async act(...[frame,action,signal]:Parameters<Driver["act"]>) {

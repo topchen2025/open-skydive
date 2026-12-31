@@ -5,7 +5,7 @@ const {execFileSync}=require("node:child_process")
 const {randomUUID}=require("node:crypto")
 const http=require("node:http")
 const {setTimeout:pause}=require("node:timers/promises")
-const {cleanLabels,localIntent}=require("../dist/core/intent")
+const {mergeLabels,localIntent}=require("../dist/core/intent")
 if (process.platform!=="darwin") throw new Error("Use macOS with Google Chrome installed")
 const title="Skydive test "+randomUUID().slice(0,8)
 const expected="Kyoto 京都 · Ferry 18:30 🌊"
@@ -48,7 +48,7 @@ async function test(){
     for(const instruction of ["Click Destination","Type "+expected,"Click Choose destination"]){
       assert.equal(chrome("get URL of active tab of window id "+id),address)
       const capture=call("capture",{id:target.id})
-      const step=localIntent(instruction,cleanLabels(capture.labels),"en")
+      const step=localIntent(instruction,mergeLabels(capture.labels,capture.controls),"en")
       assert.ok(["click","type"].includes(step.kind))
       const check=call("check",{id:target.id})
       assert.equal(check.stamp,capture.stamp)

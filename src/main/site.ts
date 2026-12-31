@@ -28,10 +28,29 @@ function inspectPage() {
     return node.isContentEditable || node instanceof HTMLTextAreaElement ||
       node instanceof HTMLInputElement && ["text","search","email","url","tel"].includes(node.type)
   }
+  // Use a visible <label for> or aria-labelledby without walking into
+  // editable content, reading a field value or taking text from a hidden node.
+  function fieldName(el:HTMLElement) {
+    if (!el.matches(fields)) return ""
+    const sources=Array.from((el as HTMLInputElement).labels??[]) as HTMLElement[]
+    for (const id of (el.getAttribute("aria-labelledby")||"").split(/\s+/).slice(0,4)) {
+      const part=id && document.getElementById(id)
+      if (part) sources.push(part)
+    }
+    for (const item of sources) {
+      const box=item.getBoundingClientRect()
+      if (box.bottom<=0 || box.top>=height || box.right<=0 || box.left>=width ||
+          !item.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) ||
+          item.closest(fields) || item.querySelector(fields)) continue
+      const title=item.innerText.trim()
+      if (title && title.length<=140) return title
+    }
+    return ""
+  }
   const signature=[]
   const candidates=[...Array.from(document.querySelectorAll<HTMLElement>(actions)).slice(0,3500),
     ...Array.from(document.querySelectorAll<HTMLElement>("h1,h2,h3,p,li,td,th,label")).slice(0,2000)
-      .filter(n=>!n.closest(actions) && !n.querySelector(actions))]
+      .filter(n=>!n.closest(actions) && !n.querySelector(actions) && !(n instanceof HTMLLabelElement && n.control))]
   for(const el of candidates) {
     if (labels.length>=240) break
     if (el.matches(":disabled,[aria-hidden=true],[aria-disabled=true],input[type=password],input[type=hidden]")) continue
@@ -42,10 +61,11 @@ function inspectPage() {
     const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2)
     if (!hit || !el.contains(hit) || !el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue
     const text=(el.getAttribute("aria-label") || el.getAttribute("placeholder") ||
-      (el.matches(fields)?"":el.innerText) || el.title || el.querySelector("img")?.alt ||
-      (editable(el) ? "Text field" : "")).trim().replace(/\s+/g," ").slice(0,280)
+      (el.matches(fields)?fieldName(el):el.innerText) || el.title || el.querySelector("img")?.alt ||
+      (editable(el) ? (el.matches('input[type=search],[role=searchbox]')?"Search field":"Text field") : "")).trim().replace(/\s+/g," ").slice(0,280)
     if (!text) continue
-    labels.push({text,x:left/width,y:top/height,w:(right-left)/width,h:(bottom-top)/height})
+    const role=el.matches(fields)?"input":el.getAttribute("role") || (el.matches("a")?"link":el.matches("button")?"button":"")
+    labels.push({text,role,x:left/width,y:top/height,w:(right-left)/width,h:(bottom-top)/height})
     signature.push([el.tagName,el.id,el.getAttribute("role"),el.closest("a")?.href,
       el.getAttribute("type"),el.getAttribute("name"),el.closest("form")?.action,text,
       Math.round(left),Math.round(top),Math.round(right),Math.round(bottom)])
@@ -74,11 +94,12 @@ export class Site implements Driver {
   private address = ""
   private ready = false
 
-  constructor(private readonly usePage:()=>void, private readonly language:()=>Language) {
+  constructor(private readonly usePage:(existing?:boolean)=>void, private readonly language:()=>Language) {
     ipcMain.on("browser-nav",(event,command:string,input:unknown)=>{
       if (!this.frame || event.senderFrame!==this.frame.webContents.mainFrame ||
           event.senderFrame.url!==pathToFileURL(toolbar).href || !this.view) return
       const wc=this.view.webContents
+      if(command==="existing") this.usePage(true)
       if(command==="go") this.navigate(input)
       if(command==="back" && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
       if(command==="forward" && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
@@ -91,7 +112,8 @@ export class Site implements Driver {
 
   private update(error=false) {
     if (this.frame && !this.frame.isDestroyed())
-      this.frame.webContents.send("browser-state",this.address,this.ready,this.language(),error)
+      this.frame.webContents.send("browser-state",this.address,this.ready,this.language(),error,
+        this.view?.webContents.navigationHistory.canGoBack(),this.view?.webContents.navigationHistory.canGoForward())
   }
 
   private navigate(input:unknown) {
@@ -147,7 +169,7 @@ export class Site implements Driver {
       page.focus()
     })
     page.on("did-fail-load",(_event,err,_description,_url,main)=>{
-      if(main && err!==-3) { this.ready=false;this.update(true) }
+      if(main && err!==-3) { this.ready=false;site.setVisible(false);this.update(true) }
     })
     page.on("enter-html-full-screen",()=>page.executeJavaScript("document.exitFullscreen()").catch(()=>{}))
     browser.contentView.addChildView(site)
@@ -172,6 +194,13 @@ export class Site implements Driver {
 
   close() { this.frame?.destroy() }
 
+  placement() {
+    if (!this.frame || !this.view || !this.ready) throw new Issue("refresh")
+    this.frame.show()
+    const content=this.frame.getContentBounds(), view=this.view.getBounds()
+    return {...view,x:content.x+view.x,y:content.y+view.y}
+  }
+
   private async inspect() {
     const view=this.view
     if (!view || !this.ready || view.webContents.isDestroyed()) throw new Issue("refresh")
@@ -186,7 +215,33 @@ export class Site implements Driver {
     return {...info,image:scaled.toJPEG(86).toString("base64"),...scaled.getSize()}
   }
 
+  // A click may start a slow page load or several redirects. Wait for that
+  // navigation to settle. Never replay the click or issue a second navigation.
+  private async waitForPage(signal:AbortSignal) {
+    if (this.ready) return
+    const wc=this.view?.webContents
+    if (!wc || wc.isDestroyed() || !wc.isLoading()) throw new Issue("refresh")
+    signal.throwIfAborted()
+    await new Promise<void>((resolve,reject)=>{
+      const done=()=>{
+        clearTimeout(timer)
+        signal.removeEventListener("abort",done)
+        wc.off("did-finish-load",done)
+        wc.off("did-stop-loading",done)
+        wc.off("destroyed",done)
+        if (signal.aborted || wc!==this.view?.webContents || !this.ready) reject(new Issue("refresh"))
+        else resolve()
+      }
+      const timer=setTimeout(done,12000)
+      signal.addEventListener("abort",done,{once:true})
+      wc.once("did-finish-load",done)
+      wc.once("did-stop-loading",done)
+      wc.once("destroyed",done)
+    })
+  }
+
   async capture(_id:string,signal:AbortSignal) {
+    await this.waitForPage(signal)
     const snap=await this.inspect()
     signal.throwIfAborted()
     const target=this.target

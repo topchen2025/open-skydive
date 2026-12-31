@@ -1,87 +1,97 @@
 <div align="center">
-  <img src="assets/icon.png" width="80" alt="">
+  <img src="assets/icon.png" width="72" alt="">
   <h1>Open Skydive</h1>
-  <p><b>Tell your computer what to click. See where it will land.</b></p>
-  <p>Voice and text control for websites and desktop windows on macOS and Windows.</p>
-  <p><a href="https://github.com/topchen2025/open-skydive/releases/latest"><b>Download</b></a> · <a href="README.zh-CN.md">简体中文</a> · <a href="#choose-a-model">Models</a> · <a href="#build-from-source">Build</a> · <a href="LICENSE">MIT</a></p>
+  <p>Click, type and scroll by voice or text in the windows you already have open.</p>
+  <p><a href="README.zh-CN.md">简体中文</a> · <a href="#download">Download</a> · <a href="assets/web-demo.gif">See a web search</a> · <a href="#choose-a-model">Models</a> · <a href="LICENSE">MIT</a></p>
 </div>
 
-![A highlighted Save trip button in the offline travel planner, waiting for confirmation](assets/demo.png)
+![An orange pointer marks Save trip in the travel planner. The task panel shows the next two steps.](assets/demo.png)
 
-**Already signed in to a website or desktop app?** Choose **Use an open window**. Keep your usual browser, your account and your current tab. No API key or extension is required for local commands.
+**Already signed in?** Choose **Use an open window** and select your browser or desktop app. Open Skydive works in that window. Your tabs stay where they are. Local commands need no extension, API key or second login.
 
-Try `Click Save trip` in the built-in demo. Then open a real website and say `Find Downloads`. Open Skydive marks the target before you decide whether to act.
+## Download
 
-- **No account required.** Find text, click, scroll and enter a line of text offline. The demo needs no permissions.
-- **Use a text-only model on a visual interface.** Send a short list of numbered labels instead of a screenshot. Untick sensitive lines before sending.
-- **Use your own model.** Connect a cloud API, Ollama, LM Studio or another OpenAI-compatible endpoint.
-- **One step per confirmation.** Check the highlighted control or exact draft. Clicks and typing wait for your approval. Press `Esc` in the assistant to cancel a pending step.
+| Open Skydive 0.2.0 | Install |
+| --- | --- |
+| [Windows 11 · x64](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-win-x64.exe) | Run the per-user installer. Includes the native runtime and English and Simplified Chinese OCR. |
+| [Mac · Apple silicon](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-mac-arm64.dmg) | macOS 14 or later. Open the disk image, then drag Open Skydive to Applications. |
+| [Mac · Intel](https://github.com/topchen2025/open-skydive/releases/download/v0.2.0/Open-Skydive-0.2.0-mac-x64.dmg) | macOS 14 or later. Use the Intel disk image. |
 
-## Install
+These are preview builds. Windows installers are unsigned. Mac builds are ad-hoc signed and have no Apple notarization. Your OS may warn or block launch. Check [SHA256SUMS on the release page](https://github.com/topchen2025/open-skydive/releases/tag/v0.2.0) or [build from source](#build-from-source).
 
-Download the [desktop preview](https://github.com/topchen2025/open-skydive/releases) for your computer. Compare the downloaded file with `SHA256SUMS` on the release page.
+## Try it
 
-| System | File | Setup |
-| --- | --- | --- |
-| Windows 11 x64 | `win-x64.exe` | Run the per-user installer. It includes the native runtime and English / Simplified Chinese OCR. |
-| Mac with Apple silicon, macOS 14+ | `mac-arm64.dmg` | Open the disk image and drag Open Skydive to Applications. |
-| Intel Mac, macOS 14+ | `mac-x64.dmg` | Use the Intel disk image. |
+The first screen is a working offline demo. Click **Run demo** to save Lake Como and add a ferry reminder. Refresh to reset the sample. The demo needs no desktop permissions.
 
-Preview builds use ad-hoc signing on macOS without Apple notarization. The Windows installer is unsigned. Your OS may show a warning or block launch. You can [build from source](#build-from-source) if you prefer. No service or SDK is required for the installed app.
+For a real search, choose **New browser**, enter `wikipedia.org` and select **Use this page**. With the search language set to English, try this command.
 
-## Three ways to try it
+> Click the search box, type Varenna, click Search
 
-**1. Demo.** Choose **Try it** to save the sample trip. Enter `Type Book the ferry`, preview the draft, then confirm. The refresh button resets the sample.
+Check the orange marker and confirm each step. If **Run the remaining local steps together** is available, tick it before the first confirmation to try the full sequence.
 
-**2. New website.** Choose the globe, open an HTTPS address, then choose **Use this page**. Try `Click Downloads` or `Find Search`. After clicking a text field, wait for the new preview and use `Type Kyoto`. Use **Use this page** again after navigation. This isolated browser reads visible labels, links and headings directly, without desktop screen recording. It starts with a separate browsing session and clears it on close.
+<details>
+<summary>Watch the search from the application</summary>
 
-**3. Already signed in?** Choose **Use an open window** at the top. Select the visible system or browser window you use every day. Leave your regular Chrome, Edge or Safari tab open. No extension or second login is needed. The app takes one local snapshot and updates the preview after each confirmed action. If an icon has no label, click its position in the preview, check the pointer and confirm. Use the frame icon to reveal numbers. If two controls have the same name, type `Click #4`. On macOS grant Screen Recording for window capture and Accessibility for control when prompted. Windows cannot control higher-privilege apps.
+![Open Skydive locates the search field on Wikipedia, enters Varenna and opens the article](assets/web-demo.gif)
 
-| English | 中文 | Result |
-| --- | --- | --- |
-| `Find Settings` | `查找 设置` | Mark a text target |
-| `Click #3` | `点击 #3` | Review a click |
-| `Scroll down` | `向下滚动` | Scroll one step |
-| `Type See you at six` | `输入 六点见` | Insert one line into the focused field |
+Captured from two runs of the same search, with waits shortened. [Media credits](#credits).
 
-Bring the assistant forward with **Shift + Command + Space** on Mac or **Ctrl + Shift + Space** on Windows if the shortcut is available. The mic transcribes a short command locally using an installed system speech language. Review the transcript and press Enter. Keyboard input works without a microphone.
+</details>
+
+The new browser uses a separate session that clears when you close its window. For your existing Chrome, Edge, Safari or desktop session, choose **Use an open window**. On Mac, allow Screen Recording for capture and Accessibility for control when prompted. Windows can only control apps running at a compatible privilege level. Keep the target visible and restore any minimized window.
+
+| Say or type | What happens |
+| --- | --- |
+| `Find Downloads` | Preview a target, then show it on screen |
+| `Click #3` | Preview a click by target number |
+| `Scroll down 2 times` | Preview two scrolls |
+| `Fill Destination with Kyoto, then click Search` | Locate the field, enter text, then find the button again |
+| `点击目的地，然后输入京都，再点击搜索` | Run the same task in a Chinese interface |
+
+Click an unlabeled icon directly in the preview to mark it. Open **Text and controls** to filter the detected labels or pick between similar buttons. Use quotes around text that contains commands, such as `Type “Wait, then click Save”`. Typing requires a focused, editable, non-password field.
+
+### While you work
+
+- **Float** turns the app into a compact command bar. With a window selected, use **Shift + Command + Space** on Mac or **Ctrl + Shift + Space** on Windows to bring it up. Change the shortcut, appearance and pace in **Settings → Controls**.
+- **Live** refreshes the selected view locally while the assistant is idle. It pauses during review. The pen opens a temporary overlay for drawing arrows, boxes or notes. Press `Esc` to close it.
+- **Voice** uses an installed system recognizer. Press the mic, dictate an instruction, then check the transcript. An optional session of up to 90 seconds can preview successive local commands. Say “stop” to cancel. Confirmation ends the session. Speech availability depends on the system language pack, local recognition support and microphone permission.
+- **Stop** with **Shift + Command + .** on Mac or **Ctrl + Shift + .** on Windows when shown. In the assistant, `Esc` cancels a pending step. Stopping cannot undo input already sent.
+
+A local task can have up to eight steps. Each step starts from a fresh view. Running steps together is optional and requires the global stop shortcut. It is limited to pointing, scrolling, short text after a click and exact matches for a small set of controls such as Search or Next page. Moving the mouse pauses the sequence before the next automatic step. Check the context first. A click can submit a form, and a button name alone cannot guarantee the outcome.
 
 ## Choose a model
 
-Open the gear, select a provider, check the endpoint and model ID, and choose **Save & test**. The test sends a short message without a screenshot. Select a real window or website, then change **On device** to **Text** or **Image**. Review and send each request individually.
+For questions, summaries or help finding the next step, open **Settings → Models**. Check the endpoint and model ID, enter your key if required, then choose **Save & test**. This sends a short test message without your screen. Select a window and switch **Offline** to **Text** or **Image**. Each request has its own preview.
 
-| Connection | Included presets |
+| Presets | Services |
 | --- | --- |
-| Chinese providers | DeepSeek, Qwen, Doubao, GLM, Kimi, MiniMax, Tencent Hunyuan, Baidu ERNIE, SiliconFlow |
-| International providers | OpenAI, Anthropic Claude, Google Gemini, Mistral, OpenRouter |
+| China | DeepSeek, Qwen, Doubao, GLM, Kimi, MiniMax, Tencent Hunyuan, Baidu ERNIE, SiliconFlow |
+| International | OpenAI, Anthropic Claude, Google Gemini, Mistral, OpenRouter |
 | Local and custom | Ollama, LM Studio, OpenAI-compatible Chat Completions |
 
-Model IDs are editable starting points. Use the model or deployment ID enabled for your account and region. Text mode works without image support. Image mode requires a vision-capable model. Provider billing, output quality and availability vary. This project includes no API keys or hosted inference.
+For Ollama (`http://127.0.0.1:11434/v1`) or LM Studio (`http://127.0.0.1:1234/v1`), start the server and enter a loaded model's exact name. External endpoints require HTTPS. Cloud model IDs are editable starting points. Use a model or deployment available to your account and region. Image mode requires vision support. No API keys or inference credits are included.
 
-For local inference, start your local server, select Ollama (`http://127.0.0.1:11434/v1`) or LM Studio (`http://127.0.0.1:1234/v1`), and use the exact name of a loaded model. External endpoints require HTTPS.
+## What leaves the computer?
 
-## What leaves your device?
-
-| Mode | Data sent to your chosen model |
+| Mode | Sent to your configured model |
 | --- | --- |
-| On device | Nothing |
-| Text | Instruction, selected label IDs and text, plus the action format |
-| Image | Instruction, visible labels and the complete preview image, plus the action format |
+| Offline | Nothing |
+| Text | Your instruction and the checked text, roles and IDs |
+| Image | Your instruction, all detected labels and the entire preview image |
 
-Websites still make their own network requests. Model requests go directly to the configured endpoint. The app uses Electron safeStorage for API keys. Changing an endpoint clears the previous key. No analytics, hosted proxy, background screen stream or saved screenshot history. The selected window may contain personal information. Inspect each request and avoid sending confidential content.
+Model requests include the action format and any personal instructions you set. **Continue the same task** includes the types of earlier actions and a fresh view. You review each request and confirm each proposed action. The model can answer, point, click, scroll or propose a line of text. It cannot run scripts. The app checks the current page or window again before acting. Checks can miss changes.
 
-The model proposes a single answer, point, click, scroll or draft. The main process checks the proposal and keeps the execution ticket. The browser rechecks the page and target. Desktop actions also compare a fresh snapshot. These checks can miss changes. Confirming a click can still submit a form or make a purchase. Stop before sensitive actions and handle them yourself.
+API keys use Electron safeStorage. Changing the endpoint clears the old key. Personal instructions are saved as plain text on this computer. Recent commands stay in memory until you clear the session or quit. Text entry and model requests are excluded from recents. The app has no analytics or screenshot history. Websites make their own network requests.
+
+Screen recognition can include personal data. Inspect every request before sending it. The built-in browser skips input values when collecting labels, but **screenshots and desktop OCR can include anything visible**. Handle passwords, sensitive records, payments and final submissions yourself.
 
 ### Current limits
 
-- Foreground, step-by-step assistance. No autonomous background control, continuous listening or automatic form submission.
-- The built-in browser supports ordinary HTTPS sites and loopback development servers. Cross-origin frames, complex canvas interfaces, downloads, pop-ups and some sign-in flows may need your regular browser. Browser labels exclude input values. **Image mode can include anything visible.**
-- Desktop OCR may miss icons, protected windows or stylized text. Restore minimized windows. If a preview expires after two minutes, refresh it. Native typing depends on the target app exposing a compatible editable field.
-- Speech needs system language support and microphone permission. On Mac it also requires on-device speech recognition. Language, desktop app and model combinations vary.
+This is a foreground assistant for a selected window. Live view uses periodic snapshots. It has no continuous video call or unattended cross-app agent. OCR may miss protected windows, stylized text or icons. A preview expires after two minutes. The built-in browser supports HTTPS and loopback development addresses. For pop-ups, downloads, cross-origin frames, complex canvases or sign-in flows, try your usual browser.
 
 ## Build from source
 
-Use Node.js 24 and npm, plus Xcode Command Line Tools on macOS or the .NET 10 SDK on Windows. Run these commands on the target OS.
+Use Node.js 24 and npm, plus Xcode Command Line Tools on Mac or the .NET 10 SDK on Windows.
 
 ```sh
 git clone https://github.com/topchen2025/open-skydive.git
@@ -91,8 +101,14 @@ npm test
 npm start
 ```
 
-`npm run test:desktop` launches the Electron UI and a local test website. `npm run package` produces installers in `artifacts/`. On Windows, run `node tests/windows.cjs` after the native build to exercise a separate test window. To check typing in an existing browser on Mac, run `node tests/mac-browser.cjs` after the native build. This optional test opens a separate Chrome window on a local page and needs macOS Automation, Screen Recording and Accessibility permissions. The [manual build workflow](.github/workflows/build.yml) checks both systems and can publish versioned installers.
+`npm run test:desktop` launches the UI and a local website. `npm run package` writes installers to `artifacts/`. After the native build, `node tests/windows.cjs` checks a Windows desktop form and Chrome. The optional `node tests/mac-browser.cjs` opens a temporary Chrome window and needs Automation, Screen Recording and Accessibility permissions. The [manual build workflow](.github/workflows/build.yml) tests both systems before publishing.
 
-Contributions are welcome. A useful [issue](https://github.com/topchen2025/open-skydive/issues/new) includes OS version, app version, provider and model, and the smallest reproducible example. Remove private data and never attach keys.
+To [report a problem](https://github.com/topchen2025/open-skydive/issues/new), include the app version, OS, steps and expected result. For a model issue, include the provider and model ID. Remove keys, private text and identifying screenshots.
 
-Independent MIT project inspired by [Skydive](https://learn.chatgpt.com/docs/features/skydive). No affiliation with OpenAI. The app uses Electron, Apple Vision, Windows UI Automation and [Tesseract.js](https://github.com/naptha/tesseract.js). The original demo illustration and interface are included in this repository.
+## Credits
+
+Independent [MIT](LICENSE) project inspired by [Skydive](https://learn.chatgpt.com/docs/features/skydive), with no affiliation to OpenAI. Built with Electron, Apple Vision, Windows UI Automation and [Tesseract.js](https://github.com/naptha/tesseract.js).
+
+The travel demo uses CC0 photos of [Varenna by DD991](https://commons.wikimedia.org/wiki/File:Varenna_20260811.jpg) and [boats](https://commons.wikimedia.org/wiki/File:Lake_Como_in_Varenna_2016_6.jpg) and [Lake Como](https://commons.wikimedia.org/wiki/File:Lake_Como_in_Varenna_2016_7.jpg) by Oursana.
+
+The search GIF includes [Varenna](https://en.wikipedia.org/wiki/Varenna) by [Wikipedia contributors](https://en.wikipedia.org/w/index.php?title=Varenna&action=history), [Piazza San Giorgio by AronMSzabo](https://commons.wikimedia.org/wiki/File:Piazza_San_Giorgio,_Varenna,_Italia.jpg) and the CC0 photo by DD991. The recording is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [Map by TUBS](https://commons.wikimedia.org/wiki/File:Italy_provincial_location_map_2016.svg), [CC BY-SA 3.0 DE](https://creativecommons.org/licenses/by-sa/3.0/de/). Wikimedia marks belong to their owners.

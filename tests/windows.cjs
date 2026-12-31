@@ -4,6 +4,7 @@ const {createInterface}=require("node:readline")
 const {once}=require("node:events")
 const {setTimeout:pause}=require("node:timers/promises")
 const {recognize,closeOCR}=require("../dist/main/driver")
+const {localIntent,mergeLabels}=require("../dist/core/intent")
 const path=require("node:path")
 
 if(process.platform!=="win32") throw new Error("Use the Windows runner")
@@ -30,10 +31,12 @@ async function test(){
   const labels=await recognize(image,width,height,new AbortController().signal)
   const button=labels.find(l=>/Schedule/i.test(l.text))
   assert.ok(button,"Windows offline OCR found Schedule")
+  const step=localIntent("Click Schedule",mergeLabels(labels,capture.controls),"en")
+  assert.equal(step.kind,"click")
   const response=once(stdout,"line")
   run("type",{...target,stamp,text:"Kyoto 123"})
   await pause(350)
-  run("click",{...target,stamp,x:button.x+button.w/2,y:button.y+button.h/2})
+  run("click",{...target,stamp,x:step.x,y:step.y})
   const [actual]=await response
   assert.equal(actual.trim(),"received=Kyoto 123")
   console.log("✓ Windows native window discovery, PrintWindow, local OCR, typing and click")
@@ -60,18 +63,19 @@ async function browserTest(){
     const capture=run("capture",target)
     const {image,width,height,stamp}=capture
     const labels=await recognize(image,width,height,new AbortController().signal)
-    const click=pattern=>{
-      const label=labels.find(l=>pattern.test(l.text))
-      assert.ok(label,"Windows browser OCR found "+pattern)
-      run("click",{...target,stamp,x:label.x+label.w/2,y:label.y+label.h/2})
+    const click=name=>{
+      assert.ok(labels.some(l=>l.text.toLowerCase().includes(name.toLowerCase())),"Windows browser OCR found "+name)
+      const step=localIntent("Click "+name,mergeLabels(labels,capture.controls),"en")
+      assert.equal(step.kind,"click","Resolved "+name+" in the merged view")
+      run("click",{...target,stamp,x:step.x,y:step.y})
     }
-    click(/Destination/i)
+    click("Destination")
     await pause(500)
     const expected="Kyoto 京都 · Ferry 18:30"
     run("type",{...target,stamp,text:expected})
     await pause(450)
     assert.equal(await page.locator("input").inputValue(),expected)
-    click(/Schedule/i)
+    click("Schedule")
     await pause(400)
     assert.equal(await page.locator("output").textContent(),expected)
     console.log("✓ Native Windows Chrome form received mixed-language text and click")
